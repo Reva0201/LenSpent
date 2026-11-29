@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Kept in step with `background` in LensSpentDarkColors. -->
-    <color name="lensspent_window_background">#FF141813</color>
+    <color name="lensspent_window_background">#FF101818</color>
 </resources>

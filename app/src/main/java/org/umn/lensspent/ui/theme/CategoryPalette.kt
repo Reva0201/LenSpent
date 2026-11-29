@@ -1,51 +1,45 @@
 package org.umn.lensspent.ui.theme
 
+import android.graphics.Color as AndroidColor
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import org.umn.lensspent.data.model.Category
 
-/**
- * The nine category colours.
- *
- * These started as Material swatches (#4CAF50, #FF7043, #AB47BC) and were far too loud: a category
- * colour appears on every row, every tile and every breakdown bar, so they ended up outshouting the
- * rest of the palette. Each hue is now pulled down to roughly the same chroma and lightness, and
- * spread around the wheel so groceries, dining and transport don't look alike at a glance.
- *
- * No red in the set. Red means error here, and a category that looks like a warning reads as one.
- *
- * The value is stored on the category row as a hex string, so this is a seed and not a binding: a
- * category the user adds keeps whatever colour it was given.
- */
+/** Seeds define distinct hues. Existing custom colours remain on their own category rows. */
 object CategoryPalette {
-    val Groceries = Color(0xFF4E8C61)
-    val Dining = Color(0xFFC2704F)
-    val Transport = Color(0xFF4A7FA8)
-    val Shopping = Color(0xFF8A5E9E)
-    val Bills = Color(0xFFC08A3E)
-    val Health = Color(0xFFB65C5C)
-    val Entertainment = Color(0xFF3E8C8C)
-    val Education = Color(0xFF6B6BA8)
-    val Other = Color(0xFF6E7F8C)
+    val Groceries = Color(0xFF24734E)
+    val Dining = Color(0xFF9F4E3C)
+    val Transport = Color(0xFF286C9F)
+    val Shopping = Color(0xFF8D4B7E)
+    val Bills = Color(0xFF6153A2)
+    val Health = Color(0xFFA44669)
+    val Entertainment = Color(0xFF3D7780)
+    val Education = Color(0xFF655A45)
+    val Other = Color(0xFF59686C)
 
-    /**
-     * The same colour adjusted for the scheme it is drawn on.
-     *
-     * A tint that reads as a considered mid-tone on white paper reads as a dark smudge on near-black, so
-     * in dark mode each colour is lifted toward white by a fixed amount. Doing it here rather than at
-     * each call site means a badge, a tile and a bar of the same category cannot end up three different
-     * shades of it.
-     */
-    fun forScheme(color: Color, dark: Boolean): Color =
-        if (dark) {
-            lerp(color, Color.White, 0.28f)
-        } else {
-            color
-        }
-
-    /** Straight-line mix, in the sRGB space the hex values are written in. */
-    private fun lerp(from: Color, to: Color, fraction: Float): Color = Color(
-        red = from.red + (to.red - from.red) * fraction,
-        green = from.green + (to.green - from.green) * fraction,
-        blue = from.blue + (to.blue - from.blue) * fraction,
-        alpha = 1f
+    private val seeds = mapOf(
+        "groceries" to Triple(0xFF4E8C61, Groceries, Color(0xFF81D6A6)),
+        "dining" to Triple(0xFFC2704F, Dining, Color(0xFFFFB296)),
+        "transport" to Triple(0xFF4A7FA8, Transport, Color(0xFFA6D2F9)),
+        "shopping" to Triple(0xFF8A5E9E, Shopping, Color(0xFFE7ACE0)),
+        "bills" to Triple(0xFFC08A3E, Bills, Color(0xFFBCB1F9)),
+        "health" to Triple(0xFFB65C5C, Health, Color(0xFFFAB1CC)),
+        "entertainment" to Triple(0xFF3E8C8C, Entertainment, Color(0xFF9FD5DF)),
+        "education" to Triple(0xFF6B6BA8, Education, Color(0xFFD6C5A9)),
+        "other" to Triple(0xFF6E7F8C, Other, Color(0xFFB8CDD1))
     )
+
+    fun forScheme(category: Category, dark: Boolean): Color {
+        val raw = runCatching { Color(AndroidColor.parseColor(category.colorHex)) }.getOrNull()
+        val seed = seeds[category.iconKey]
+        return when {
+            seed != null && (raw == null || raw == Color(seed.first) || raw == seed.second) ->
+                if (dark) seed.third else seed.second
+            raw != null -> forScheme(raw, dark)
+            else -> forScheme(Other, dark)
+        }
+    }
+
+    fun forScheme(color: Color, dark: Boolean): Color =
+        if (dark) lerp(color, Color(0xFFEAF4F5), 0.32f) else color
 }

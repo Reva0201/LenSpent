@@ -2,73 +2,39 @@ package org.umn.lensspent.ui.theme
 
 import androidx.compose.ui.unit.dp
 
-/**
- * Spacing, elevation and fixed component sizes, named once.
- *
- * Before this file each screen carried a private `Dimens` object holding the same handful of numbers
- * under different names, which is how a 16dp gutter became a 20dp gutter on two screens and a 32dp
- * footer spacer became 24dp on a third. The steps below are a 4dp grid with two intentional gaps - 24
- * and 32 - because those are the two most common card and section paddings in this app, and forcing
- * them onto an 8dp grid with a multiplier expression reads worse than naming them.
- *
- * Only spacing belongs here. A size that has a Material token already (touch targets, icon sizes) is
- * listed anyway when a screen needs it in a `Modifier`, so the screens stop disagreeing about whether a
- * small icon is 16 or 18dp.
- */
+/** Compact reading rhythm, with a wider gap when the subject changes. */
 object Spacing {
-    /** Hairline separation, e.g. between a label and the value it names. */
     val xxs = 2.dp
-
-    /** Inside a chip, or between an icon and its one-word label. */
-    val xs = 4.dp
-
-    /** Between tightly related lines in the same block. */
-    val sm = 8.dp
-
-    /** Between rows of a list where the rows are not cards. */
+    val xs = 6.dp
+    val sm = 10.dp
     val md = 12.dp
-
-    /** The default gap inside a card. */
-    val lg = 16.dp
-
-    /** The default screen gutter. */
+    val lg = 18.dp
     val xl = 20.dp
-
-    /** Between two cards, or between a card and the section that follows it. */
-    val xxl = 24.dp
-
-    /** Between major sections, and the bottom scroll spacer. */
-    val xxxl = 32.dp
-
-    /** Around a hero element: a big total, a chart, an empty state. */
+    val xxl = 26.dp
+    val xxxl = 36.dp
     val huge = 48.dp
 }
 
-/**
- * Elevation is used sparingly: the app is drawn with surface colours rather than shadows, because a
- * shadow on a near-black background in dark mode does nothing but band. These steps cover the cases
- * where a surface genuinely floats - a card, the action dock, a dialog.
- */
 object Elevation {
-    val raised = 1.dp
-    val card = 2.dp
-    val floating = 8.dp
-    val modal = 12.dp
+    val raised = 0.dp
+    val card = raised
+    val floating = raised
+    val modal = raised
 }
 
-/**
- * Fixed dimensions that are not spacing: the sizes a touch target, an icon or the FAB is allowed to be.
- */
 object Sizes {
-    /** Comfortably above the 48dp minimum touch target, used for anything tappable that is not a row. */
     val touchTarget = 48.dp
-
     val iconSmall = 18.dp
     val icon = 24.dp
     val iconLarge = 32.dp
-
-    /**
-     * The floating action button: larger than Material's 56dp so it reads as the app's one main action.
-     */
-    val fab = 64.dp
+    val fab = 68.dp
+    val shutter = 76.dp
+    val meter = 20.dp
+    val chart = 170.dp
+    val stroke = 2.dp
+    val registration = 18.dp
+    val illustration = 116.dp
+    val portrait = 264.dp
+    val compact = 360.dp
+    val wide = 600.dp
 }
