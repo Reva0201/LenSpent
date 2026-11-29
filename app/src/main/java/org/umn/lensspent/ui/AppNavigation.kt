@@ -1,26 +1,49 @@
 package org.umn.lensspent.ui
 
-import android.os.Build
-import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import org.umn.lensspent.*
+import org.umn.lensspent.AiChatScreen
+import org.umn.lensspent.AddExpenseScreen
+import org.umn.lensspent.AnalyticsScreen
+import org.umn.lensspent.CameraScreen
+import org.umn.lensspent.ExpenseReviewScreen
+import org.umn.lensspent.HomeScreen
+import org.umn.lensspent.TransactionDetailScreen
 import org.umn.lensspent.data.local.UserPreferences
 import org.umn.lensspent.ui.onboarding.OnboardingScreen
 import org.umn.lensspent.ui.settings.SettingsScreen
 import org.umn.lensspent.ui.theme.Motion
-import org.umn.lensspent.ui.theme.motionTween
-import org.umn.lensspent.ui.theme.rememberAnimationsEnabled
 
+/**
+ * The capture a review screen was opened for, as it appears in the route.
+ */
 private const val CaptureIdArg = "captureId"
+
+/** The expense a detail screen was opened for, as it appears in the route. */
 private const val TransactionIdArg = "transactionId"
 
+/** Screen transition timing: the same standard step the tab pill and pager use. */
+private const val ScreenFadeInMillis = Motion.Standard
+private const val ScreenFadeOutMillis = Motion.Quick
+
+/**
+ * Every destination in the app, named once.
+ *
+ * The routes used to be string literals spread across the graph, which is how a `popBackStack("home")`
+ * quietly rots the day someone renames a screen. Naming them here means the compiler has something to
+ * check, and the argument-taking routes have exactly one builder for their one shape.
+ */
 object AppRoutes {
     const val Onboarding = "onboarding"
     const val Home = "home"
@@ -34,130 +57,176 @@ object AppRoutes {
     const val EditExpense = "edit-expense/{$TransactionIdArg}"
 
     fun review(captureId: Long): String = "review/$captureId"
+
     fun transaction(transactionId: Long): String = "transaction/$transactionId"
+
     fun editExpense(transactionId: Long): String = "edit-expense/$transactionId"
 }
 
-/** Wait for preferences before deciding whether the welcome screen belongs in this stack. */
+/**
+ * The screen a launch opens at, or null while the stored answers have not arrived.
+ *
+ * The null is the whole point of this function. A DataStore read is asynchronous, so until it lands
+ * the app is holding what a *fresh install* holds - onboarding not finished, no name - because that is
+ * what "nothing stored yet" looks like from here. Deciding against those defaults is how a returning
+ * user was walked through the welcome pages again on every cold start, with their name and their theme
+ * still on disk. So the question is answered only once there is something to answer it with, and the
+ * null means "not yet" rather than "no".
+ */
 internal fun launchRoute(stored: UserPreferences?): String? = when {
     stored == null -> null
     stored.hasCompletedOnboarding -> AppRoutes.Home
     else -> AppRoutes.Onboarding
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
+/**
+ * The navigation graph: onboarding and the dashboard at the top, everything else pushed onto it.
+ *
+ * The two arguments are the answers the root has already waited for, not state this composable reads
+ * again - keeping "which screen comes first" a single decision made in one place. [startDestination] is
+ * that decision already made: this composable is not given a flag it might have to interpret before the
+ * store has answered, because interpreting it too early is exactly the bug [launchRoute] prevents.
+ */
 @Composable
-fun LensSpentNavHost(startDestination: String, username: String, modifier: Modifier = Modifier) {
-    val nav = rememberNavController()
-    val motion = rememberAnimationsEnabled()
-    val shareBounds = motion && Build.VERSION.SDK_INT >= 33
-    SharedTransitionLayout(modifier) {
-        val shared = this
-        NavHost(
-            nav,
-            startDestination,
-            enterTransition = {
-                if (!motion) EnterTransition.None else when (targetState.destination.route) {
-                    AppRoutes.Camera -> scaleIn(motionTween(Motion.Emphasized, easing = Motion.Decelerate),
-                        initialScale = 0.82f, transformOrigin = TransformOrigin(0.8f, 0.9f)) +
-                        fadeIn(motionTween(Motion.Standard))
-                    AppRoutes.Review -> expandVertically(motionTween(Motion.Emphasized, easing = Motion.Decelerate)) +
-                        fadeIn(motionTween(Motion.Standard))
-                    AppRoutes.Transaction -> scaleIn(motionTween(Motion.Emphasized, easing = Motion.Decelerate),
-                        initialScale = 0.96f) + fadeIn(motionTween(Motion.Standard))
-                    AppRoutes.AddExpense, AppRoutes.EditExpense ->
-                        slideInVertically(motionTween(Motion.Emphasized, easing = Motion.Decelerate)) { it / 7 } +
-                            fadeIn(motionTween(Motion.Standard))
-                    else -> fadeIn(motionTween(Motion.Standard))
+fun LensSpentNavHost(
+    startDestination: String,
+    username: String,
+    modifier: Modifier = Modifier
+) {
+    val navController = rememberNavController()
+
+    NavHost(
+        navController = navController,
+        startDestination = startDestination,
+        modifier = modifier,
+        // A short fade with a few dp of horizontal travel. Long enough that pushing a screen reads as
+        // a transition rather than a cut, short enough that the back stack never feels laggy. The
+        // distance is deliberately small: this is a ledger, and a slide that travels the full width
+        // makes every tap feel like a bigger event than opening one expense.
+        enterTransition = {
+            fadeIn(animationSpec = tween(ScreenFadeInMillis, easing = Motion.Decelerate)) +
+                slideInHorizontally(
+                    animationSpec = tween(ScreenFadeInMillis, easing = Motion.Decelerate),
+                    initialOffsetX = { it / 12 }
+                )
+        },
+        exitTransition = {
+            fadeOut(animationSpec = tween(ScreenFadeOutMillis, easing = Motion.Accelerate))
+        },
+        popEnterTransition = {
+            fadeIn(animationSpec = tween(ScreenFadeInMillis, easing = Motion.Decelerate))
+        },
+        popExitTransition = {
+            fadeOut(animationSpec = tween(ScreenFadeOutMillis, easing = Motion.Accelerate)) +
+                slideOutHorizontally(
+                    animationSpec = tween(ScreenFadeOutMillis, easing = Motion.Accelerate),
+                    targetOffsetX = { it / 12 }
+                )
+        }
+    ) {
+        composable(AppRoutes.Onboarding) {
+            OnboardingScreen(
+                // Onboarding is the bottom of the stack, so finishing it replaces that entry instead of
+                // stacking the dashboard on a page the user has no way back to.
+                onFinished = {
+                    navController.navigate(AppRoutes.Home) {
+                        popUpTo(AppRoutes.Onboarding) { inclusive = true }
+                    }
                 }
-            },
-            exitTransition = {
-                if (motion) fadeOut(motionTween(Motion.Standard)) else ExitTransition.None
-            },
-            popEnterTransition = {
-                if (motion) fadeIn(motionTween(Motion.Standard)) else EnterTransition.None
-            },
-            popExitTransition = {
-                if (!motion) ExitTransition.None else when (initialState.destination.route) {
-                    AppRoutes.Camera -> scaleOut(motionTween(Motion.Standard, easing = Motion.Accelerate),
-                        targetScale = 0.92f, transformOrigin = TransformOrigin(0.8f, 0.9f)) +
-                        fadeOut(motionTween(Motion.Standard))
-                    AppRoutes.AddExpense, AppRoutes.EditExpense ->
-                        slideOutVertically(motionTween(Motion.Standard, easing = Motion.Accelerate)) { it / 7 } +
-                            fadeOut(motionTween(Motion.Standard))
-                    else -> fadeOut(motionTween(Motion.Standard))
+            )
+        }
+
+        composable(AppRoutes.Home) {
+            HomeScreen(
+                username = username,
+                onNavigateToCamera = { navController.navigate(AppRoutes.Camera) },
+                onNavigateToAnalytics = { navController.navigate(AppRoutes.Analytics) },
+                onNavigateToAiInsights = { navController.navigate(AppRoutes.AiInsights) },
+                onNavigateToSettings = { navController.navigate(AppRoutes.Settings) },
+                onNavigateToAddExpense = { navController.navigate(AppRoutes.AddExpense) },
+                onOpenTransaction = { transactionId ->
+                    navController.navigate(AppRoutes.transaction(transactionId))
                 }
-            }
-        ) {
-            composable(AppRoutes.Onboarding) {
-                OnboardingScreen(onFinished = {
-                    nav.navigate(AppRoutes.Home) { popUpTo(AppRoutes.Onboarding) { inclusive = true } }
-                })
-            }
-            composable(AppRoutes.Home) {
-                val visibility = this
-                HomeScreen(
-                    username = username,
-                    onNavigateToCamera = { nav.navigate(AppRoutes.Camera) },
-                    onNavigateToAnalytics = { nav.navigate(AppRoutes.Analytics) },
-                    onNavigateToAiInsights = { nav.navigate(AppRoutes.AiInsights) },
-                    onNavigateToSettings = { nav.navigate(AppRoutes.Settings) },
-                    onNavigateToAddExpense = { nav.navigate(AppRoutes.AddExpense) },
-                    onOpenTransaction = { nav.navigate(AppRoutes.transaction(it)) },
-                    expenseBounds = { id -> shared.expenseBounds(id, visibility, shareBounds) }
-                )
-            }
-            composable(AppRoutes.AddExpense) {
-                AddExpenseScreen(onBack = { nav.popBackStack() },
-                    onSaved = { nav.popBackStack(AppRoutes.Home, inclusive = false) })
-            }
-            composable(AppRoutes.Transaction, listOf(navArgument(TransactionIdArg) { type = NavType.LongType })) { entry ->
-                val id = entry.arguments?.getLong(TransactionIdArg) ?: return@composable
-                TransactionDetailScreen(
-                    transactionId = id,
-                    onBack = { nav.popBackStack() },
-                    onEdit = { nav.navigate(AppRoutes.editExpense(id)) },
-                    onNavigateToHome = { nav.popBackStack(AppRoutes.Home, inclusive = false) },
-                    heroModifier = shared.expenseBounds(id, this, shareBounds)
-                )
-            }
-            composable(AppRoutes.EditExpense, listOf(navArgument(TransactionIdArg) { type = NavType.LongType })) { entry ->
-                val id = entry.arguments?.getLong(TransactionIdArg) ?: return@composable
-                AddExpenseScreen(onBack = { nav.popBackStack() }, onSaved = { nav.popBackStack() }, transactionId = id)
-            }
-            composable(AppRoutes.Camera) {
-                CameraScreen(onBack = { nav.popBackStack() },
-                    onNavigateToReview = { nav.navigate(AppRoutes.review(it)) })
-            }
-            composable(AppRoutes.Review, listOf(navArgument(CaptureIdArg) { type = NavType.LongType })) { entry ->
-                val id = entry.arguments?.getLong(CaptureIdArg) ?: return@composable
-                ExpenseReviewScreen(id, onFinished = { nav.popBackStack(AppRoutes.Home, inclusive = false) })
-            }
-            composable(AppRoutes.Analytics) {
-                val visibility = this
-                AnalyticsScreen(
-                    onNavigateBack = { nav.popBackStack() },
-                    onOpenTransaction = { nav.navigate(AppRoutes.transaction(it)) },
-                    expenseBounds = { id -> shared.expenseBounds(id, visibility, shareBounds) }
-                )
-            }
-            composable(AppRoutes.AiInsights) { AiChatScreen(onNavigateBack = { nav.popBackStack() }) }
-            composable(AppRoutes.Settings) { SettingsScreen(onNavigateBack = { nav.popBackStack() }) }
+            )
+        }
+
+        composable(AppRoutes.AddExpense) {
+            AddExpenseScreen(
+                onBack = { navController.popBackStack() },
+                // Home rather than a pop, so the row that was just written is on screen instead of the
+                // dashboard's position in the stack being whatever happened to be beneath this form.
+                onSaved = { navController.popBackStack(route = AppRoutes.Home, inclusive = false) }
+            )
+        }
+
+        composable(
+            route = AppRoutes.Transaction,
+            arguments = listOf(navArgument(TransactionIdArg) { type = NavType.LongType })
+        ) { entry ->
+            val transactionId = entry.arguments?.getLong(TransactionIdArg) ?: return@composable
+            TransactionDetailScreen(
+                transactionId = transactionId,
+                onBack = { navController.popBackStack() },
+                onEdit = { navController.navigate(AppRoutes.editExpense(transactionId)) },
+                onNavigateToHome = {
+                    navController.popBackStack(route = AppRoutes.Home, inclusive = false)
+                }
+            )
+        }
+
+        composable(
+            route = AppRoutes.EditExpense,
+            arguments = listOf(navArgument(TransactionIdArg) { type = NavType.LongType })
+        ) { entry ->
+            val transactionId = entry.arguments?.getLong(TransactionIdArg) ?: return@composable
+            AddExpenseScreen(
+                transactionId = transactionId,
+                onBack = { navController.popBackStack() },
+                // Back to the detail screen that opened this form, which is observing the row and
+                // therefore already showing the corrected values.
+                onSaved = { navController.popBackStack() }
+            )
+        }
+
+        composable(AppRoutes.Camera) {
+            CameraScreen(
+                onBack = { navController.popBackStack() },
+                onNavigateToReview = { captureId -> navController.navigate(AppRoutes.review(captureId)) }
+            )
+        }
+
+        composable(
+            route = AppRoutes.Review,
+            arguments = listOf(navArgument(CaptureIdArg) { type = NavType.LongType })
+        ) { entry ->
+            val captureId = entry.arguments?.getLong(CaptureIdArg) ?: return@composable
+            ExpenseReviewScreen(
+                captureId = captureId,
+                onFinished = {
+                    // Land on the dashboard, past the camera, so the saved row is visible.
+                    navController.popBackStack(route = AppRoutes.Home, inclusive = false)
+                }
+            )
+        }
+
+        composable(AppRoutes.Analytics) {
+            AnalyticsScreen(
+                onNavigateBack = { navController.popBackStack() },
+                // The history in Trends is the same ledger as the dashboard's. Opening a row here
+                // pushes the same detail destination, so "See all" reaches every expense and not
+                // just the six most recent.
+                onOpenTransaction = { transactionId ->
+                    navController.navigate(AppRoutes.transaction(transactionId))
+                }
+            )
+        }
+
+        composable(AppRoutes.AiInsights) {
+            AiChatScreen(onNavigateBack = { navController.popBackStack() })
+        }
+
+        composable(AppRoutes.Settings) {
+            SettingsScreen(onNavigateBack = { navController.popBackStack() })
         }
     }
-}
-
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Composable
-private fun SharedTransitionScope.expenseBounds(
-    id: Long,
-    visibility: AnimatedVisibilityScope,
-    enabled: Boolean
-): Modifier {
-    if (!enabled) return Modifier
-    return Modifier.sharedBounds(
-        rememberSharedContentState("expense-$id"),
-        visibility,
-        boundsTransform = { _, _ -> motionTween(Motion.Emphasized, easing = Motion.Decelerate) }
-    )
 }

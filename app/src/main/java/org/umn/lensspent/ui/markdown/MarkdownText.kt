@@ -16,13 +16,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
-import org.umn.lensspent.ui.theme.LensType
-import org.umn.lensspent.ui.theme.Spacing
+import androidx.compose.ui.unit.dp
 
-private val BlockSpacing = Spacing.sm
+private val BlockSpacing = 6.dp
 
 /** Room for the bullet, so a wrapped list item lines up under its own text and not under the dot. */
-private val BulletGutter = Spacing.lg
+private val BulletGutter = 16.dp
 
 /**
  * Draws an assistant answer, translating [parseMarkdownLite]'s blocks into text.
@@ -35,7 +34,7 @@ private val BulletGutter = Spacing.lg
 fun MarkdownText(
     text: String,
     modifier: Modifier = Modifier,
-    style: TextStyle = LensType.body,
+    style: TextStyle = MaterialTheme.typography.bodyMedium,
     color: Color = MaterialTheme.colorScheme.onSurface
 ) {
     // Answers are immutable once they land, so a re-render never re-parses one.
@@ -72,24 +71,9 @@ fun MarkdownText(
 private fun List<MarkdownSpan>.toAnnotatedString(): AnnotatedString = buildAnnotatedString {
     this@toAnnotatedString.forEach { span ->
         when (span) {
-            is MarkdownSpan.Plain -> appendWithCurrency(span.text)
+            is MarkdownSpan.Plain -> append(span.text)
             is MarkdownSpan.Bold ->
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { appendWithCurrency(span.text) }
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(span.text) }
         }
     }
-}
-
-private val RupiahInText = Regex("""(?i)\bRp\s*[0-9]+(?:[.,][0-9]+)*""")
-
-private fun AnnotatedString.Builder.appendWithCurrency(text: String) {
-    var remainingStart = 0
-    RupiahInText.findAll(text).forEach { match ->
-        append(text.substring(remainingStart, match.range.first))
-        val moneyStyle = LensType.value.toSpanStyle()
-        withStyle(SpanStyle(fontFamily = moneyStyle.fontFamily, fontFeatureSettings = moneyStyle.fontFeatureSettings)) {
-            append(match.value)
-        }
-        remainingStart = match.range.last + 1
-    }
-    append(text.substring(remainingStart))
 }

@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import org.umn.lensspent.data.DaySummary
 import org.umn.lensspent.data.SpendingAggregator
-import org.umn.lensspent.data.localDate
 import org.umn.lensspent.data.model.Category
 import org.umn.lensspent.data.model.Transaction
 import org.umn.lensspent.data.repository.TransactionRepository
@@ -61,9 +60,7 @@ data class AnalyticsUiState(
     val monthName: String = "",
     val monthTotal: Long = 0L,
     /** Ranked largest first, so the list answers "where did it go" before it is read. */
-    val categoryTotals: List<CategoryTotal> = emptyList(),
-    val weekAmounts: List<Long> = List(SpendingAggregator.DaysInWeek) { 0L },
-    val yearAmounts: List<Long> = List(SpendingAggregator.MonthsInYear) { 0L }
+    val categoryTotals: List<CategoryTotal> = emptyList()
 ) {
     /** Whether the selected day has anything to summarise. */
     val hasPurchases: Boolean get() = selectedDay.purchaseCount > 0
@@ -132,17 +129,7 @@ class AnalyticsViewModel(
             history = transactions,
             monthName = today.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH),
             monthTotal = monthTotal,
-            categoryTotals = categoryTotals,
-            weekAmounts = List(SpendingAggregator.DaysInWeek) { index ->
-                val date = weekStart.plusDays(index.toLong())
-                transactions.filter { it.localDate(zone) == date }.sumOf { it.amount }
-            },
-            yearAmounts = List(SpendingAggregator.MonthsInYear) { index ->
-                transactions.filter {
-                    val date = it.localDate(zone)
-                    date.year == today.year && date.monthValue == index + 1
-                }.sumOf { it.amount }
-            }
+            categoryTotals = categoryTotals
         )
     }.stateIn(
         scope = viewModelScope,

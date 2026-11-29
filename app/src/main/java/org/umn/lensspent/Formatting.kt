@@ -55,7 +55,7 @@ private val TransactionTimeFormatter: DateTimeFormatter =
 /**
  * Compact Rupiah shorthand for the chart axis labels, e.g. 1700000f -> "Rp 1,7Jt", 561000f -> "Rp 561K".
  *
- * Callers should memoize the result: String.format allocates a Formatter per
+ * Callers should memoize the result (see [SpendingBarChart]): String.format allocates a Formatter per
  * call, which is fine for a handful of axis labels but not for every frame.
  */
 fun formatCompactIDR(amount: Float): String {

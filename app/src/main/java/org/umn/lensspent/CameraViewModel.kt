@@ -13,8 +13,6 @@ import org.umn.lensspent.data.repository.TransactionRepository
  * Records images the camera screen produces, so a photo or screenshot exists in the database from the
  * moment it is taken. The extraction stages (detector -> OCR -> structurer) hang off these same rows.
  */
-enum class CameraRecordingStatus { Idle, Recording, Failed }
-
 class CameraViewModel(
     private val repository: TransactionRepository
 ) : ViewModel() {
@@ -29,19 +27,9 @@ class CameraViewModel(
      */
     val pendingCaptureId: StateFlow<Long?> = _pendingCaptureId.asStateFlow()
 
-    private val _recordingStatus = MutableStateFlow(CameraRecordingStatus.Idle)
-    val recordingStatus: StateFlow<CameraRecordingStatus> = _recordingStatus.asStateFlow()
-
-    fun clearRecordingStatus() {
-        _recordingStatus.value = CameraRecordingStatus.Idle
-    }
-
     fun onImageCaptured(sourceUri: String, source: CaptureSource) {
         viewModelScope.launch {
-            _recordingStatus.value = CameraRecordingStatus.Recording
             val captureId = repository.recordCapture(sourceUri = sourceUri, source = source)
-            _recordingStatus.value = if (captureId > 0L) CameraRecordingStatus.Idle
-                else CameraRecordingStatus.Failed
             if (captureId > 0L) {
                 _pendingCaptureId.value = captureId
             }

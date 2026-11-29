@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import org.umn.lensspent.data.SpendingAggregator
-import org.umn.lensspent.data.localDate
 import org.umn.lensspent.data.local.NoBudgetIdr
 import org.umn.lensspent.data.local.UserPreferencesRepository
 import org.umn.lensspent.data.model.Transaction
@@ -33,8 +32,7 @@ data class HomeUiState(
     /** Which of [weekSeries] is today, so the week's own card can point at the right bar. */
     val todayIndex: Int = 0,
     /** The month being totalled, spelled out for the hero card's heading. */
-    val monthName: String = "",
-    val weekAmounts: List<Long> = List(SpendingAggregator.DaysInWeek) { 0L }
+    val monthName: String = ""
 ) {
 
     /**
@@ -107,10 +105,6 @@ class HomeViewModel(
             isLoading = false,
             recentTransactions = recent,
             weekSeries = SpendingAggregator.dailySeries(weekTransactions, weekStart, zone),
-            weekAmounts = List(SpendingAggregator.DaysInWeek) { index ->
-                val date = weekStart.plusDays(index.toLong())
-                weekTransactions.filter { it.localDate(zone) == date }.sumOf { it.amount }
-            },
             monthTotal = monthTotal,
             monthlyBudget = monthlyBudget,
             // Clamped because a stored week start can only differ from today by less than a week, but

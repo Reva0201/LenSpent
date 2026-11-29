@@ -50,9 +50,7 @@ data class AddExpenseUiState(
      * the button and which repository call is made; nothing else about the form differs, which is the
      * point - a correction should be the same job as an entry.
      */
-    val isEditing: Boolean = false,
-    val isPreparingEdit: Boolean = false,
-    val isMissingEdit: Boolean = false
+    val isEditing: Boolean = false
 ) {
 
     /** Parsed from what is typed, every time, so the field and the truth cannot drift apart. */
@@ -110,8 +108,7 @@ class AddExpenseViewModel(
         AddExpenseUiState(
             selectedDate = today,
             today = today,
-            isEditing = transactionId != null,
-            isPreparingEdit = transactionId != null
+            isEditing = transactionId != null
         )
     )
     val uiState: StateFlow<AddExpenseUiState> = _uiState.asStateFlow()
@@ -130,15 +127,10 @@ class AddExpenseViewModel(
             _uiState.update { it.copy(categories = categories) }
 
             val id = transactionId ?: return@launch
-            val existing = repository.observeTransaction(id).first()
-            if (existing == null) {
-                _uiState.update { it.copy(isPreparingEdit = false, isMissingEdit = true) }
-                return@launch
-            }
+            val existing = repository.observeTransaction(id).first() ?: return@launch
             editing = existing
             _uiState.update { state ->
                 state.copy(
-                    isPreparingEdit = false,
                     amountText = existing.amount.toString(),
                     merchant = existing.merchant,
                     note = existing.note.orEmpty(),
