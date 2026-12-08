@@ -1,47 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
-}
-
-/**
- * Where the optional AI Insights feature may send its (aggregated) request.
- *
- * The app deliberately ships **no** third-party API credential. A mobile APK is not a secret store:
- * anything placed in `BuildConfig`, resources or `local.properties` and compiled into the APK can be
- * extracted with `strings` in a few seconds. The only safe place for a provider key is a server the
- * developer controls, so this build points the feature at an https proxy/backend that owns the key
- * and authenticates the calling app itself.
- *
- * Configuration is intentionally non-secret and optional:
- *  - `-PlensSpentAiProxyUrl=https://your-proxy.example/`
- *  - environment variable `LENS_SPENT_AI_PROXY_URL`
- *
- * With neither set the URL is empty, the AI feature is unavailable, and the UI says so. Every other
- * feature works offline. See `AiBackendConfig` and `DeepSeekApiClient`.
- */
-val aiProxyBaseUrl: Provider<String> = providers.gradleProperty("lensSpentAiProxyUrl")
-    .orElse(providers.environmentVariable("LENS_SPENT_AI_PROXY_URL"))
-    .orElse("")
-    .map { it.trim() }
-
-/**
- * A proxy URL must be https: an expense summary must never leave the phone in clear text, and the
- * proxy is the component holding the provider credential. A misconfigured http URL is rejected at
- * runtime by `AiBackendConfig` rather than silently downgrading the transport.
- */
-val aiProxyBaseUrlForBuild: String = aiProxyBaseUrl.get().let { url ->
-    when {
-        url.isEmpty() -> ""
-        url.startsWith("https://", ignoreCase = true) -> url
-        else -> {
-            logger.warn(
-                "LensSpent: ignoring AI proxy URL because it is not https; AI Insights will be disabled."
-            )
-            ""
-        }
-    }
 }
 
 /**
@@ -70,9 +30,6 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // Deliberately never a provider key: only the address of a server this project controls may
-        // be compiled in. Empty means the AI feature is off, which is the default.
-        buildConfigField("String", "AI_PROXY_BASE_URL", "\"${aiProxyBaseUrlForBuild}\"")
         // See the note on `demoLedger` above: on for the submitted build, off for a real one.
         buildConfigField("boolean", "DEMO_LEDGER", demoLedger.get())
     }
@@ -98,6 +55,7 @@ android {
             signingConfig = null
         }
         debug {
+            applicationIdSuffix = ".mint"
             // Explicit rather than implied: a debug build must never be minified.
             isMinifyEnabled = false
             isShrinkResources = false
@@ -109,8 +67,7 @@ android {
     }
     buildFeatures {
         compose = true
-        // The generated constants this build reads: BuildConfig.DEBUG (AppLog, demo ledger) and
-        // BuildConfig.AI_PROXY_BASE_URL (the non-secret AI backend address).
+        // AppLog and the sample ledger read the generated build constants.
         buildConfig = true
     }
 
@@ -169,13 +126,6 @@ dependencies {
     // `.await()` on the Task the recognizer hands back, so extraction stays a plain suspend call.
     // Versionless: the coroutines BOM chosen by Room pins it (resolves to 1.9.0).
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services")
-    // Optional AI Insights: the HTTP call through the developer's proxy (transport, plus the JSON
-    // codec for its body). No provider credential is involved; see data/remote/AiBackendConfig.kt.
-    implementation(libs.retrofit)
-    implementation(libs.retrofit.kotlinx.serialization)
-    implementation(libs.okhttp)
-    implementation(libs.kotlinx.serialization.json)
-
     testImplementation(libs.junit)
     // Runs ViewModel `viewModelScope` work on a deterministic main dispatcher: the retention tests
     // exercise real state machines, not just pure functions.

@@ -44,6 +44,7 @@ import androidx.compose.ui.zIndex
 import org.umn.lensspent.ui.theme.Motion
 import org.umn.lensspent.ui.theme.motionTween
 import org.umn.lensspent.ui.theme.rememberAnimationsEnabled
+import org.umn.lensspent.ui.theme.tabular
 
 /**
  * Geometry tokens for the spending chart. Everything else (typography, colours, the tooltip pill
@@ -62,6 +63,7 @@ private object ChartDimens {
 
 /** Peak, 66 %, 33 % and the Rp 0 baseline. */
 private const val GridLevelCount = 4
+private const val EmptyChartMessage = "No spending to chart."
 
 /**
  * IDR grid-line bar chart shared by the dashboard and the analytics screen.
@@ -86,16 +88,21 @@ fun SpendingBarChart(
     var selectedBarIndex by remember(data) { mutableStateOf<Int?>(null) }
     val animationsEnabled = rememberAnimationsEnabled()
 
-    val maxVal = remember(data) { data.maxOrNull() ?: 1f }
+    val maxVal = remember(data) { data.maxOrNull() ?: 0f }
+    val hasSpending = maxVal > 0f
 
     // Currency formatting is the only allocation-heavy work here, so it happens once per data change
     val axisLabels = remember(maxVal) {
-        listOf(
-            formatCompactIDR(maxVal),
-            formatCompactIDR(maxVal * 0.66f),
-            formatCompactIDR(maxVal * 0.33f),
-            formatCompactIDR(0f)
-        )
+        if (hasSpending) {
+            listOf(
+                formatCompactIDR(maxVal),
+                formatCompactIDR(maxVal * 0.66f),
+                formatCompactIDR(maxVal * 0.33f),
+                formatCompactIDR(0f)
+            )
+        } else {
+            listOf(formatCompactIDR(0f))
+        }
     }
 
     // One animated fraction per bar, read later from the draw phase and by the visible tooltip only.
@@ -108,7 +115,7 @@ fun SpendingBarChart(
     // the scale now eases out without ever passing its target.
     val barFractions = data.map { amount ->
         animateFloatAsState(
-            targetValue = if (maxVal > 0f) amount / maxVal else 0f,
+            targetValue = if (hasSpending) amount / maxVal else 0f,
             animationSpec = motionTween(Motion.Emphasized, animationsEnabled, Motion.Decelerate),
             label = "BarFraction"
         )
@@ -116,9 +123,7 @@ fun SpendingBarChart(
 
     // Twelve months need to share the plot at 360dp. A compact single-line axis is more useful than
     // letting Compose wrap "May", "Sep" and "Dec" into clipped two-line fragments.
-    val axisLabelStyle = MaterialTheme.typography.labelSmall.copy(
-        fontSize = 10.sp,
-        lineHeight = 12.sp,
+    val axisLabelStyle = MaterialTheme.typography.labelSmall.tabular.copy(
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
     val textMeasurer = rememberTextMeasurer(cacheSize = axisLabels.size)
@@ -134,27 +139,23 @@ fun SpendingBarChart(
         }
     }
 
-    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-    val barColor = MaterialTheme.colorScheme.primary
-    val selectedBarColor = MaterialTheme.colorScheme.tertiary
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val barColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.82f)
+    val selectedBarColor = MaterialTheme.colorScheme.primary
 
     // A canvas of bars is invisible to a screen reader unless the numbers are said out loud. The
     // summary gives the same information the chart conveys visually - each labelled amount - without
     // pretending to be an interactive control, which the per-bar tooltips are not.
     val chartDescription = remember(data, labels) {
-        if (data.isEmpty()) {
-            "No spending to chart."
-        } else {
-            labels.zip(data).joinToString(separator = ", ") { (label, amount) ->
-                "$label ${formatIDR(amount.toLong())}"
-            }
+        labels.zip(data).joinToString(separator = ", ") { (label, amount) ->
+            "$label ${formatIDR(amount.toLong())}"
         }
     }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .semantics { contentDescription = chartDescription }
+            .then(if (hasSpending) Modifier.semantics { contentDescription = chartDescription } else Modifier)
     ) {
         // One gesture handler for the whole plot: a tap is mapped to the bar slot it lands on, so
         // selecting, toggling and clearing the selection all come from a single place. Keyed on the
@@ -163,7 +164,8 @@ fun SpendingBarChart(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(barAreaHeight + ChartDimens.VerticalPadding * 2)
-                .pointerInput(data, axisGutter) {
+                .pointerInput(data, axisGutter, hasSpending) {
+                    if (!hasSpending) return@pointerInput
                     detectTapGestures { offset ->
                         val gutter = axisGutter.toPx()
                         val plotWidth = size.width - gutter
@@ -195,7 +197,8 @@ fun SpendingBarChart(
                 val barRadius = ChartDimens.BarCornerRadius.toPx()
                 val stroke = ChartDimens.GridLineThickness.toPx()
 
-                repeat(GridLevelCount) { level ->
+                axisLabelLayouts.forEachIndexed { index, layout ->
+                    val level = if (hasSpending) index else GridLevelCount - 1
                     val y = size.height * level / (GridLevelCount - 1)
                     drawLine(
                         color = gridColor,
@@ -206,9 +209,7 @@ fun SpendingBarChart(
                         // while a dashed one is read as a measuring guide behind them.
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 8f))
                     )
-                    axisLabelLayouts.getOrNull(level)?.let { layout ->
-                        drawText(layout, topLeft = Offset(0f, y - layout.size.height / 2f))
-                    }
+                    drawText(layout, topLeft = Offset(0f, y - layout.size.height / 2f))
                 }
 
                 // Bars: proportional to the chart height, with only the top corners rounded.
@@ -239,6 +240,15 @@ fun SpendingBarChart(
                         color = if (index == selectedBarIndex) selectedBarColor else barColor
                     )
                 }
+            }
+
+            if (!hasSpending) {
+                Text(
+                    text = EmptyChartMessage,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 8.dp)
+                )
             }
 
             // Transparent interaction layer that mirrors the canvas geometry exactly

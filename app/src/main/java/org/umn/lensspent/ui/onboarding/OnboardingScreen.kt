@@ -1,5 +1,8 @@
 package org.umn.lensspent.ui.onboarding
 
+import androidx.compose.ui.res.painterResource
+import org.umn.lensspent.R
+import org.umn.lensspent.ui.components.entryFieldColors
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -54,6 +57,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import org.umn.lensspent.AppViewModelProvider
 import org.umn.lensspent.ui.budgetSupportingText
 import org.umn.lensspent.ui.components.LensCard
+import org.umn.lensspent.ui.components.ReceiptArtwork
 import org.umn.lensspent.ui.theme.Motion
 import org.umn.lensspent.ui.theme.Spacing
 import org.umn.lensspent.ui.theme.motionTween
@@ -153,18 +157,13 @@ private fun AgreementPage(onAgree: () -> Unit) {
                 .padding(top = Spacing.xxxl, bottom = Spacing.xxl),
             verticalArrangement = Arrangement.spacedBy(Spacing.xxl)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                Text(
-                    text = "LensSpent",
-                    style = MaterialTheme.typography.displayMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "Snap a receipt. Know where the month went.",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.lens_mark), null, Modifier.size(24.dp),
+                    tint = MaterialTheme.colorScheme.primary)
+                Text("LensSpent", style = MaterialTheme.typography.titleLarge)
             }
+            Text("A clearer picture of your spending", style = MaterialTheme.typography.headlineLarge)
+            ReceiptArtwork(Modifier.fillMaxWidth().height(164.dp).clip(MaterialTheme.shapes.large))
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
@@ -197,14 +196,12 @@ private fun AgreementPage(onAgree: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp),
-                shape = MaterialTheme.shapes.medium
+                shape = MaterialTheme.shapes.large
             ) {
                 Text(text = "Get started", style = MaterialTheme.typography.labelLarge)
             }
             Text(
-                text = "Receipts are read on the phone and never uploaded. " +
-                    "The optional AI chat is off by default; if you enable it, your question and " +
-                    "monthly totals by category are sent, and only after you agree.",
+                text = "Receipt recognition works on your phone, even offline.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth()
@@ -365,7 +362,8 @@ private fun ProfilePage(
                         keyboardActions = KeyboardActions(
                             onNext = { budgetFocus.requestFocus() }
                         ),
-                        shape = MaterialTheme.shapes.small,
+                        shape = MaterialTheme.shapes.medium,
+                        colors = entryFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -398,7 +396,8 @@ private fun ProfilePage(
                         keyboardActions = KeyboardActions(
                             onDone = { if (budgetIsReadable) onStartTracking() }
                         ),
-                        shape = MaterialTheme.shapes.small,
+                        shape = MaterialTheme.shapes.medium,
+                        colors = entryFieldColors(),
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(budgetFocus)
@@ -416,7 +415,7 @@ private fun ProfilePage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp),
-                shape = MaterialTheme.shapes.medium
+                shape = MaterialTheme.shapes.large
             ) {
                 Text(text = "Start tracking", style = MaterialTheme.typography.labelLarge)
             }

@@ -13,7 +13,7 @@ import org.umn.lensspent.data.model.Transaction
  *
  * The counterpart to [FakeTransactionRepository]: that one records what the extraction pipeline wrote
  * and refuses to be read, this one is read and refuses to be written. A feature that only ever reads
- * spending - AI Insights, today - can then be tested without a database, and a write that creeps into it
+ * spending can then be tested without a database, and a write that creeps into them
  * fails loudly instead of quietly succeeding.
  *
  * The rows are handed back as given, newest first, exactly as the Room query would order them.
@@ -87,6 +87,6 @@ internal class StubTransactionRepository(
     override suspend fun seedIfEmpty() = unused()
 
     private fun unused(): Nothing = throw UnsupportedOperationException(
-        "AI Insights reads transactions, and nothing else"
+        "This stub supports transaction reads only"
     )
 }

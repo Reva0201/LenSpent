@@ -19,8 +19,6 @@ import org.umn.lensspent.data.local.NoBudgetIdr
 import org.umn.lensspent.data.local.ThemePreference
 import org.umn.lensspent.data.local.UserPreferencesRepository
 import org.umn.lensspent.data.model.Transaction
-import org.umn.lensspent.data.remote.AiAccess
-import org.umn.lensspent.data.remote.AiBackendConfig
 import org.umn.lensspent.data.repository.CaptureImageDeleter
 import org.umn.lensspent.data.repository.TransactionRepository
 
@@ -33,14 +31,6 @@ data class SettingsUiState(
     val themePreference: ThemePreference = ThemePreference.Default,
     /** The ceiling chosen at onboarding or here, or [NoBudgetIdr] when there is none. */
     val monthlyBudgetIdr: Long = NoBudgetIdr,
-    /** Whether this build has a secure AI backend at all. */
-    val aiBackendConfigured: Boolean = false,
-    /** The user's AI networking switch. */
-    val aiNetworkEnabled: Boolean = true,
-    /** Whether the AI disclosure has been accepted. */
-    val aiConsentGranted: Boolean = false,
-    /** Whether the gate is fully open right now. */
-    val aiAvailable: Boolean = false,
     /** Size of the stored receipt images, for the "remove" affordance. */
     val storedReceiptBytes: Long = 0L
 )
@@ -103,26 +93,16 @@ class SettingsViewModel(
             preferences.preferences,
             _receiptBytes
         ) { stored, bytes ->
-            val consent = stored?.aiConsentGranted ?: false
-            val enabled = stored?.aiNetworkEnabled ?: true
             SettingsUiState(
                 username = stored?.username.orEmpty(),
                 themePreference = stored?.themePreference ?: ThemePreference.Default,
                 monthlyBudgetIdr = stored?.monthlyBudgetIdr ?: NoBudgetIdr,
-                aiBackendConfigured = AiBackendConfig.isConfigured,
-                aiNetworkEnabled = enabled,
-                aiConsentGranted = consent,
-                aiAvailable = AiAccess(
-                    configured = AiBackendConfig.isConfigured,
-                    enabled = enabled,
-                    consentGranted = consent
-                ).isAllowed,
                 storedReceiptBytes = bytes
             )
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(SubscriptionStopTimeoutMillis),
-            initialValue = SettingsUiState(aiBackendConfigured = AiBackendConfig.isConfigured)
+            initialValue = SettingsUiState()
         )
 
     fun onThemeSelected(preference: ThemePreference) {
@@ -140,9 +120,8 @@ class SettingsViewModel(
         viewModelScope.launch { preferences.setMonthlyBudgetIdr(amount) }
     }
 
-    /** The AI networking switch. Turning it off stops any further request immediately. */
-    fun onAiNetworkEnabledChanged(enabled: Boolean) {
-        viewModelScope.launch { preferences.setAiNetworkEnabled(enabled) }
+    fun onNameConfirmed(name: String) {
+        viewModelScope.launch { preferences.setUsername(name) }
     }
 
     /** Opening the export flow shows the disclosure first; nothing is read until it is confirmed. */

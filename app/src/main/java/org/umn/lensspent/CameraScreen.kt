@@ -1,7 +1,15 @@
 package org.umn.lensspent
 
+import org.umn.lensspent.ui.theme.ReceiptInk
+import org.umn.lensspent.ui.theme.ReceiptAccent
+
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import android.Manifest
 import android.net.Uri
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -64,6 +72,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -83,7 +92,6 @@ private val ControlsBarHeight = 140.dp
 private val TipsGapAboveControls = 12.dp
 
 /** The tips' sun, amber so it reads as light against the dark viewfinder. */
-private val TipAccent = Color(0xFFFFD54F)
 
 /**
  * Custom Camera screen with the requested layout:
@@ -159,6 +167,15 @@ fun CameraScreen(
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    val window = LocalActivity.current?.window
+    DisposableEffect(window) {
+        val bars = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        val previous = bars?.isAppearanceLightStatusBars
+        bars?.isAppearanceLightStatusBars = false
+        onDispose {
+            if (previous != null) bars?.isAppearanceLightStatusBars = previous
+        }
+    }
     
     // Camera Engine States
     var lensFacing by remember { mutableStateOf(CameraSelector.LENS_FACING_BACK) }
@@ -217,11 +234,14 @@ fun CameraScreen(
             modifier = Modifier.fillMaxSize()
         )
         
+        ReceiptGuide(Modifier.align(Alignment.Center)
+            .fillMaxWidth(0.72f).fillMaxHeight(0.50f))
+
         // Top Back Header Bar Overlay
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.4f))
+                .background(FinderPanel.copy(alpha = 0.82f))
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
                 .padding(horizontal = 8.dp, vertical = 8.dp),
@@ -234,6 +254,7 @@ fun CameraScreen(
                     tint = Color.White
                 )
             }
+            Text("Scan a receipt", color = Color.White, style = MaterialTheme.typography.titleMedium)
         }
         
         // Bottom Camera Controls Bar Overlay
@@ -241,7 +262,7 @@ fun CameraScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(ControlsBarHeight)
-                .background(Color.Black.copy(alpha = 0.5f))
+                .background(FinderPanel.copy(alpha = 0.94f))
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(horizontal = 24.dp),
@@ -253,7 +274,7 @@ fun CameraScreen(
                 modifier = Modifier
                     .size(60.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF2A2A2A))
+                    .background(FinderPanel)
                     .border(1.dp, Color.White, CircleShape)
                     .clickable(
                         onClickLabel = "Choose a photo from your gallery"
@@ -289,7 +310,7 @@ fun CameraScreen(
                 modifier = Modifier
                     .size(80.dp)
                     .clip(CircleShape)
-                    .border(4.dp, Color.White, CircleShape)
+                    .border(4.dp, ReceiptAccent, CircleShape)
                     .clickable(
                         onClickLabel = "Take a photo of the receipt"
                     ) {
@@ -339,7 +360,7 @@ fun CameraScreen(
                 },
                 modifier = Modifier
                     .size(56.dp)
-                    .background(Color(0xFF2A2A2A).copy(alpha = 0.85f), CircleShape)
+                    .background(FinderPanel.copy(alpha = 0.85f), CircleShape)
             ) {
                 Icon(
                     imageVector = Icons.Default.FlipCameraAndroid,
@@ -382,7 +403,7 @@ private fun CaptureTips(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             // Translucent, like the header and control bars, so the viewfinder stays visible behind it
-            .background(Color.Black.copy(alpha = 0.55f), MaterialTheme.shapes.medium)
+            .background(FinderPanel.copy(alpha = 0.95f), MaterialTheme.shapes.medium)
             .padding(start = 14.dp, top = 10.dp, end = 4.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -390,7 +411,7 @@ private fun CaptureTips(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
             Icon(
                 imageVector = Icons.Default.WbSunny,
                 contentDescription = null,
-                tint = TipAccent,
+                tint = ReceiptAccent,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -444,7 +465,7 @@ private fun CameraPermissionPane(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF12140F))
+            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(Spacing.xxl),
@@ -457,19 +478,19 @@ private fun CameraPermissionPane(
             Icon(
                 imageVector = Icons.Default.PhotoCamera,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.85f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(40.dp)
             )
             Text(
                 text = "Scan a receipt",
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onBackground,
                 style = MaterialTheme.typography.headlineSmall,
                 textAlign = TextAlign.Center
             )
             Text(
                 text = "Camera access is needed only to scan a receipt. You can also add an " +
                     "expense by hand, or pick a photo you already have.",
-                color = Color.White.copy(alpha = 0.82f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center
             )
@@ -489,11 +510,11 @@ private fun CameraPermissionPane(
                     .fillMaxWidth()
                     .heightIn(min = 52.dp),
                 shape = MaterialTheme.shapes.medium,
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.6f))
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
                 Text(
                     text = "Choose a photo instead",
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onBackground,
                     style = MaterialTheme.typography.labelLarge
                 )
             }
@@ -501,9 +522,35 @@ private fun CameraPermissionPane(
                 onClick = onBack,
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Go back", color = Color.White.copy(alpha = 0.85f))
+                Text("Go back", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
 }
 
+
+
+private val FinderPanel = ReceiptInk
+
+/** Rounded framing marks stay visible over both white paper and dark surroundings. */
+@Composable
+private fun ReceiptGuide(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val inset = 3.dp.toPx()
+        val length = 27.dp.toPx()
+        val stroke = 2.dp.toPx()
+        for (horizontal in listOf(-1f, 1f)) {
+            for (vertical in listOf(-1f, 1f)) {
+                val x = if (horizontal > 0f) inset else size.width - inset
+                val y = if (vertical > 0f) inset else size.height - inset
+                val start = Offset(x, y)
+                val across = Offset(x + horizontal * length, y)
+                val along = Offset(x, y + vertical * length)
+                drawLine(Color.Black.copy(alpha = 0.60f), start, across, stroke * 2f, StrokeCap.Round)
+                drawLine(Color.Black.copy(alpha = 0.60f), start, along, stroke * 2f, StrokeCap.Round)
+                drawLine(ReceiptAccent, start, across, stroke, StrokeCap.Round)
+                drawLine(ReceiptAccent, start, along, stroke, StrokeCap.Round)
+            }
+        }
+    }
+}

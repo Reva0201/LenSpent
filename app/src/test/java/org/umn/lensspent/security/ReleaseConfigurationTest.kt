@@ -34,30 +34,10 @@ class ReleaseConfigurationTest {
         assertTrue(debugBlock.contains("isShrinkResources = false"))
     }
 
-    /**
-     * The API key must not reappear under any spelling. This looks at the whole script, including
-     * comments, so a "temporary" field cannot be reintroduced quietly.
-     */
     @Test
-    fun `the build script carries no provider credential`() {
-        assertFalse(
-            "no DEEPSEEK_API_KEY field may exist",
-            buildScript.contains("DEEPSEEK_API_KEY")
-        )
-        assertFalse(
-            "no api key may be read from local.properties",
-            buildScript.contains("deepseek.api.key")
-        )
-        assertFalse(
-            "no environment key may be baked in",
-            buildScript.contains("environmentVariable(\"DEEPSEEK_API_KEY\")")
-        )
-        // The only build-config string is the non-secret backend address.
-        assertTrue(buildScript.contains("AI_PROXY_BASE_URL"))
-        assertTrue(
-            "the proxy URL must be validated as https",
-            buildScript.contains("startsWith(\"https://\"")
-        )
+    fun `network permission is removed even when a library declares it`() {
+        val manifest = File("src/main/AndroidManifest.xml").readText()
+        assertTrue(manifest.contains("android:name=\"android.permission.INTERNET\" tools:node=\"remove\""))
     }
 
     @Test
@@ -76,17 +56,14 @@ class ReleaseConfigurationTest {
         val text = rules.readText()
         assertFalse("the R8 rules must not be the sample placeholder", text.contains("fqcn.of.javascript"))
         assertTrue(text.contains("Room"))
-        assertTrue(text.contains("Retrofit"))
     }
 
-    /** A minimal keep file must not shrink the serializers the AI request depends on. */
+    /** Keep the generated and reflection-sensitive runtime entry points. */
     @Test
-    fun `serialization and reflection-sensitive entry points are kept`() {
+    fun `reflection-sensitive entry points are kept`() {
         val text = File("src/main/keepRules/rules.keep").readText()
 
         listOf(
-            "kotlinx.serialization",
-            "retrofit2",
             "androidx.room",
             "com.google.mlkit",
             "Compose"

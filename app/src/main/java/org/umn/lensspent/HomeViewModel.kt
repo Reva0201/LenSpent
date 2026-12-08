@@ -27,6 +27,7 @@ data class HomeUiState(
     val recentTransactions: List<Transaction> = emptyList(),
     val weekSeries: List<Float> = List(SpendingAggregator.DaysInWeek) { 0f },
     val monthTotal: Long = 0L,
+    val monthCategories: List<CategoryTotal> = emptyList(),
     /** The ceiling the user chose, or [NoBudgetIdr] when they have not chosen one. */
     val monthlyBudget: Long = NoBudgetIdr,
     /** Which of [weekSeries] is today, so the week's own card can point at the right bar. */
@@ -93,19 +94,25 @@ class HomeViewModel(
                 zone
             )
         ),
-        repository.observeSumBetween(
+        repository.observeTransactionsBetween(
             SpendingAggregator.startOfDayMillis(monthStart, zone),
             SpendingAggregator.startOfDayMillis(nextMonthStart, zone)
         ),
         // The budget is a preference, not a row: it rides along with the ledger flows so that setting
         // one redraws the card - including on the frame where the user comes back from Settings.
         preferences.monthlyBudgetIdr
-    ) { recent, weekTransactions, monthTotal, monthlyBudget ->
+    ) { recent, weekTransactions, monthTransactions, monthlyBudget ->
+        val monthTotal = monthTransactions.sumOf(Transaction::amount)
+        val monthCategories = monthTransactions.groupBy(Transaction::category).map { (category, rows) ->
+            val amount = rows.sumOf(Transaction::amount)
+            CategoryTotal(category, amount, if (monthTotal > 0) amount.toFloat() / monthTotal else 0f)
+        }.sortedByDescending(CategoryTotal::amount)
         HomeUiState(
             isLoading = false,
             recentTransactions = recent,
             weekSeries = SpendingAggregator.dailySeries(weekTransactions, weekStart, zone),
             monthTotal = monthTotal,
+            monthCategories = monthCategories,
             monthlyBudget = monthlyBudget,
             // Clamped because a stored week start can only differ from today by less than a week, but
             // the index is used to index a list and a stray value must not crash the dashboard.

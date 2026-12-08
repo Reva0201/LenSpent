@@ -9,12 +9,7 @@ LensSpent adalah aplikasi pencatat pengeluaran untuk mahasiswa yang hidup dengan
 anggaran bulanan. Pengguna mengarahkan kamera ke struk, aplikasi membaca struk itu
 di perangkat, menebak nama toko, jumlah, dan kategori, lalu meminta pengguna
 mengonfirmasi. Kalau struk tidak terbaca, transaksi bisa diketik manual. Buku besar,
-struk, dan OCR berjalan di perangkat: tidak ada akun, dan tidak ada server untuk buku besar.
-Satu-satunya data yang bisa keluar dari ponsel adalah permintaan AI Insights yang
-sifatnya opsional. Fitur itu mati secara bawaan, hanya berjalan setelah pengguna
-menyetujui pemberitahuan di aplikasi, dan hanya mengirim pertanyaan yang diketik pengguna
-beserta total pengeluaran bulanan per kategori. Kalau fitur itu tidak pernah dinyalakan,
-tidak ada data yang keluar dari perangkat.
+struk, dan OCR berjalan di perangkat, termasuk saat ponsel sedang offline.
 
 Lima jenis layar yang diwajibkan:
   List        HomeScreen.kt  - ringkasan bulan, grafik mingguan, daftar transaksi
@@ -131,22 +126,13 @@ Farell Timothy (00000108839)
 
 5. PRIVASI DAN KEAMANAN
 -----------------------
-  - Tidak ada kunci API yang ditanam di dalam aplikasi. AI Insights hanya bisa dipakai
-    kalau build diberi alamat backend https saat build; tanpa itu fiturnya mati dan
-    tidak ada permintaan yang dibuat.
-  - AI Insights opsional: ada dialog pemberitahuan yang harus disetujui sebelum
-    pertanyaan pertama, dan ada sakelar "AI Insights network access" di Settings yang
-    bisa dimatikan kapan saja. Saat dimatikan, tidak ada data yang dikirim.
-  - Yang dikirim adalah pertanyaan yang diketik pengguna dan total pengeluaran bulanan per
-    kategori: bulan, total dalam IDR, nama kategori, dan jumlah transaksi. Tidak ada nama
-    toko, catatan, gambar struk, teks OCR, tanggal lebih rinci dari bulan, nama pengguna,
-    atau id basis data.
+  - Pemindaian struk dan pencatatan pengeluaran berjalan secara lokal. Aplikasi tidak
+    meminta izin internet.
   - Foto struk disimpan hanya di penyimpanan internal privat aplikasi, lalu dihapus
     setelah konfirmasi, pembatalan, atau penghapusan transaksi.
   - Backup cloud dan pemindahan ke perangkat baru dinonaktifkan untuk buku besar,
     preferensi, dan gambar struk.
-  - Ekspor CSV hanya terjadi saat pengguna menekan tombol ekspor dan memilih sendiri
-    tujuan berkasnya.
+  - Saat mengekspor, pengguna memilih aplikasi tujuan melalui menu berbagi Android.
   - Izin yang dipakai: kamera saja, dan hanya diminta saat kamera dibuka. Galeri
     memakai pemilih foto sistem. Tidak ada izin penyimpanan.
 

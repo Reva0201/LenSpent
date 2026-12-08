@@ -4,15 +4,12 @@
 
     <!--
       Camera is requested only when the user opens the receipt camera (CameraScreen does the
-      runtime request). It is not needed by manual entry, the ledger, charts, settings, or AI.
+      runtime request). It is not needed by manual entry, the ledger, charts, or settings.
     -->
     <uses-permission android:name="android.permission.CAMERA" />
 
-    <!--
-      Network, but only for the optional AI Insights backend. No provider API key is shipped in
-      the APK; see AiBackendConfig and data/remote/DeepSeekApiClient.
-    -->
-    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Receipt recognition is bundled and all processing is local. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
 
     <!--
       No storage permissions at all.

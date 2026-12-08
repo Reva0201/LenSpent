@@ -3,12 +3,10 @@ package org.umn.lensspent.ui.components
 import android.graphics.Color as AndroidColor
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,13 +18,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -38,6 +34,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import kotlin.math.roundToLong
+import org.umn.lensspent.ui.theme.tabular
+import org.umn.lensspent.ui.theme.Sizes
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,8 +48,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -84,25 +85,24 @@ fun CountUpAmount(
     modifier: Modifier = Modifier,
     durationMillis: Int = Motion.Deliberate
 ) {
-    val animated = remember { Animatable(0f) }
-    val animationsEnabled = rememberAnimationsEnabled()
-
-    LaunchedEffect(amount, animationsEnabled) {
-        animated.animateTo(
-            targetValue = amount.toFloat(),
-            animationSpec = motionTween(
-                durationMillis = durationMillis,
-                enabled = animationsEnabled,
-                easing = Motion.Decelerate
-            )
-        )
+    val enabled = rememberAnimationsEnabled()
+    var displayed by remember { mutableLongStateOf(if (enabled) 0L else amount) }
+    LaunchedEffect(amount, enabled) {
+        val start = displayed
+        if (enabled && start != amount) {
+            Animatable(0f).animateTo(1f, motionTween(durationMillis, easing = Motion.Decelerate)) {
+                displayed = if (value == 1f) amount
+                    else (start.toDouble() * (1.0 - value) + amount.toDouble() * value).roundToLong()
+            }
+        }
+        displayed = amount
     }
 
     Text(
-        text = formatIDR(animated.value.toLong()),
-        style = style,
+        text = formatIDR(if (enabled) displayed else amount).replace(".", ".\u200B"),
+        style = style.tabular,
         color = color,
-        modifier = modifier
+        modifier = modifier.clearAndSetSemantics { contentDescription = formatIDR(amount) }
     )
 }
 
@@ -124,13 +124,13 @@ fun LensCard(
 ) {
     val border = BorderStroke(
         width = 1.dp,
-        color = MaterialTheme.colorScheme.outlineVariant
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.68f)
     )
 
     if (onClick == null) {
         Surface(
             modifier = modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
+            shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surface,
             border = border
         ) {
@@ -140,7 +140,7 @@ fun LensCard(
         Surface(
             onClick = onClick,
             modifier = modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
+            shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surface,
             border = border
         ) {
@@ -255,10 +255,10 @@ private fun CategoryTile(
 
     Column(
         modifier = modifier
-            .heightIn(min = 84.dp)
-            .clip(MaterialTheme.shapes.medium)
+            .heightIn(min = 68.dp)
+            .clip(MaterialTheme.shapes.small)
             .background(fill)
-            .border(1.5.dp, borderColor, MaterialTheme.shapes.medium)
+            .border(1.5.dp, borderColor, MaterialTheme.shapes.small)
             .selectable(
                 selected = selected,
                 role = Role.RadioButton,
@@ -270,7 +270,7 @@ private fun CategoryTile(
     ) {
         Box(
             modifier = Modifier
-                .size(32.dp)
+                .size(27.dp)
                 .clip(CircleShape)
                 .background(discFill),
             contentAlignment = Alignment.Center
@@ -313,126 +313,52 @@ fun SegmentedTabs(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val gap = Spacing.xs
-    val inset = Spacing.xs
-    val segmentHeight = 48.dp
-    // One step below body label size. Four labels share a 360dp phone, and at 15sp "Categories"
-    // cannot fit a quarter of the strip without clipping or shrinking the type. 14sp is still
-    // comfortably above the platform minimum, and it scales with the user's font setting.
-    val textStyle = MaterialTheme.typography.labelLarge.copy(
-        fontSize = 13.sp,
-        letterSpacing = 0.sp
-    )
-    val horizontalTextPadding = 2.dp
-    val animationsEnabled = rememberAnimationsEnabled()
-
+    val scheme = MaterialTheme.colorScheme
+    val textStyle = MaterialTheme.typography.labelMedium
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val labelWidths = remember(options, textStyle, measurer, density) {
-        options.map { label ->
-            with(density) {
-                measurer.measure(text = label, style = textStyle).size.width.toDp()
-            } + horizontalTextPadding * 2
-        }
+    val gap = Spacing.xs
+    val widest = remember(options, textStyle, measurer, density) {
+        options.maxOf { label -> with(density) { measurer.measure(label, style = textStyle).size.width.toDp() } }
     }
-
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(width = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        color = scheme.surfaceContainerLow
     ) {
-        BoxWithConstraints(modifier = Modifier.padding(inset)) {
-            val equalWidth = (maxWidth - gap * (options.size - 1)) / options.size
-            // Scroll only when a label genuinely cannot fit its share of the track. Checking the
-            // widest label against the segment width is the honest test; summing all labels and
-            // comparing with the whole strip overestimated, because the gaps are counted twice.
-            val scrolls = labelWidths.any { it > equalWidth }
-            val scrollState = rememberScrollState()
-
-            // Keep the current selection visible when the track scrolls. It is a no-op in the
-            // equal-width case, where the whole control fits without scrolling.
-            LaunchedEffect(selectedIndex, scrolls) {
-                if (scrolls && selectedIndex in options.indices) {
-                    val target = labelWidths.take(selectedIndex).fold(0.dp) { total, width ->
-                        total + width
-                    } + gap * selectedIndex
-                    scrollState.animateScrollTo(with(density) { target.roundToPx() })
-                }
+        BoxWithConstraints(Modifier.padding(Spacing.xs)) {
+            val perRow = if (widest + gap * 2 <= (maxWidth - gap * (options.size - 1)) / options.size) {
+                options.size
+            } else {
+                2
             }
-            val pillOffset by animateDpAsState(
-                targetValue = if (scrolls) {
-                    labelWidths.take(selectedIndex).fold(0.dp) { total, width -> total + width } +
-                        gap * selectedIndex
-                } else {
-                    (equalWidth + gap) * selectedIndex
-                },
-                // One curve for the pill and the pager it drives: the two are the same gesture, so
-                // they have to arrive together rather than one snapping ahead of the other.
-                animationSpec = motionTween(Motion.Standard, animationsEnabled, Motion.StandardEasing),
-                label = "segment-pill-offset"
-            )
-
-            Box(
-                modifier = Modifier
-                    .offset(x = pillOffset)
-                    .width(if (scrolls) labelWidths.getOrElse(selectedIndex) { 0.dp } else equalWidth)
-                    .height(segmentHeight)
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-            )
-
-            Row(
-                modifier = Modifier
-                    .then(if (scrolls) Modifier.horizontalScroll(scrollState) else Modifier)
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(gap)
+            Column(
+                Modifier.fillMaxWidth().selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(gap)
             ) {
-                options.forEachIndexed { index, label ->
-                    val selected = index == selectedIndex
-                    val contentColor by animateColorAsState(
-                        targetValue = if (selected) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        animationSpec = motionTween(Motion.Quick, animationsEnabled),
-                        label = "segment-content"
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .width(
-                                if (scrolls) {
-                                    labelWidths.getOrElse(index) { 0.dp }
-                                } else {
-                                    equalWidth
-                                }
+                options.indices.chunked(perRow).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        row.forEach { index ->
+                            val selected = selectedIndex == index
+                            val fill by animateColorAsState(
+                                if (selected) scheme.primary else Color.Transparent,
+                                motionTween(Motion.Quick, rememberAnimationsEnabled()),
+                                label = "tab fill"
                             )
-                            .heightIn(min = segmentHeight)
-                            .clip(MaterialTheme.shapes.medium)
-                            // Tabs use a deliberate selected pill, not the default gray pressed
-                            // indication. The gray flash lingered over the previous tab after a
-                            // pager change and made two tabs look selected.
-                            .semantics {
-                                this.selected = selected
-                                this.role = Role.Tab
+                            Box(
+                                Modifier.weight(1f).heightIn(min = Sizes.touchTarget)
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .background(fill)
+                                    .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(index) })
+                                    .padding(horizontal = gap, vertical = gap),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    options[index], style = textStyle, textAlign = TextAlign.Center,
+                                    color = if (selected) scheme.onPrimary else scheme.onSurfaceVariant
+                                )
                             }
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { onSelect(index) }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            style = textStyle,
-                            color = contentColor,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.padding(horizontal = horizontalTextPadding)
-                        )
+                        }
                     }
                 }
             }
@@ -565,8 +491,8 @@ fun CategoryBadge(
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
-            .background(tint.copy(alpha = 0.16f)),
+            .clip(MaterialTheme.shapes.small)
+            .background(tint.copy(alpha = 0.19f)),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -598,7 +524,8 @@ fun SectionHeader(
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.weight(1f)
         )
         action?.invoke()
     }
@@ -649,15 +576,14 @@ fun LedgerRow(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    text = amount,
-                    style = MaterialTheme.typography.titleSmall,
+                    text = amount.replace(".", ".\u200B"),
+                    style = MaterialTheme.typography.titleSmall.tabular,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.End,
-                    maxLines = 2
+                    modifier = Modifier.weight(0.75f)
                 )
             }
             Text(

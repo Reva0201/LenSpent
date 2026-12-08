@@ -34,13 +34,6 @@ object AppViewModelProvider {
             )
         }
         initializer {
-            AiChatViewModel(
-                insights = application().container.aiInsightsRepository,
-                preferences = application().container.userPreferencesRepository,
-                access = application().container.aiAccess
-            )
-        }
-        initializer {
             OnboardingViewModel(application().container.userPreferencesRepository)
         }
         initializer {

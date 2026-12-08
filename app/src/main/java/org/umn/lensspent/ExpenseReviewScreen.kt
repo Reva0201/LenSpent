@@ -1,16 +1,22 @@
 package org.umn.lensspent
 
+import org.umn.lensspent.ui.components.entryFieldColors
+import org.umn.lensspent.ui.components.LoadingPanel
+import org.umn.lensspent.ui.theme.tabular
+import org.umn.lensspent.ui.components.pageBarColors
 import android.net.Uri
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -26,7 +32,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -61,6 +69,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -81,7 +90,7 @@ import org.umn.lensspent.ui.theme.Sizes
 import org.umn.lensspent.ui.theme.Spacing
 import org.umn.lensspent.ui.theme.motionTween
 import org.umn.lensspent.ui.theme.rememberAnimationsEnabled
-private val PreviewHeight = 220.dp
+private val ReceiptPreviewSamplingSize = 440.dp
 
 /**
  * The confirmation step, and the only place an expense ever enters the ledger.
@@ -113,6 +122,7 @@ fun ExpenseReviewScreen(
         modifier = Modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
+                colors = pageBarColors(),
                 title = { Text(text = "Confirm expense", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(
@@ -327,7 +337,7 @@ private fun SavedCheck(progress: () -> Float) {
             modifier = Modifier
                 .size(76.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                .background(MaterialTheme.colorScheme.tertiaryContainer)
         )
         Box(
             modifier = Modifier
@@ -375,28 +385,11 @@ private fun SavedCheck(progress: () -> Float) {
  */
 @Composable
 private fun ProcessingPane(modifier: Modifier) {
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = 24.dp)
-        ) {
-            CircularProgressIndicator()
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "Reading your receipt",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                // True for the OCR pass itself: the photo and its text stay in app-private storage.
-                // The optional AI feature is a separate, opt-in act on aggregate totals, so this
-                // sentence does not claim the whole app never talks to a server.
-                text = "The receipt is read on this device. The photo stays in app-private storage.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+    Box(modifier.fillMaxSize().padding(Spacing.xl), contentAlignment = Alignment.Center) {
+        LoadingPanel(
+            title = "Reading your receipt",
+            supporting = "The receipt is read on this device. Its photo stays in app-private storage."
+        )
     }
 }
 
@@ -430,13 +423,21 @@ private fun EditingPane(
     modifier: Modifier
 ) {
     val context = LocalContext.current
-    var preview by remember { mutableStateOf<ImageBitmap?>(null) }
-    val previewTargetPx = with(LocalDensity.current) { (PreviewHeight * 2).roundToPx() }
+    var preview by remember(state.imageUri) { mutableStateOf<ImageBitmap?>(null) }
+    var previewLoaded by remember(state.imageUri) { mutableStateOf(false) }
+    var showReceipt by remember(state.imageUri) { mutableStateOf(false) }
+    val previewTargetPx = with(LocalDensity.current) { ReceiptPreviewSamplingSize.roundToPx() }
 
     LaunchedEffect(state.imageUri) {
         preview = withContext(Dispatchers.IO) {
             decodeSampledBitmap(context, Uri.parse(state.imageUri), previewTargetPx)
         }
+        previewLoaded = true
+    }
+
+    val receipt = preview
+    if (showReceipt && receipt != null) {
+        ReceiptPhotoDialog(receipt, onClose = { showReceipt = false })
     }
 
     Column(
@@ -446,9 +447,10 @@ private fun EditingPane(
             .padding(horizontal = Spacing.xl, vertical = Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(Spacing.xl)
     ) {
-        CapturePreview(preview = preview)
+        CaptureReference(receipt, previewLoaded) { showReceipt = true }
 
         OutlinedTextField(
+            colors = entryFieldColors(),
             value = state.amountText,
             onValueChange = viewModel::onAmountChange,
             label = { Text(text = "Total") },
@@ -471,7 +473,7 @@ private fun EditingPane(
                     }
                 )
             },
-            textStyle = MaterialTheme.typography.headlineSmall,
+            textStyle = MaterialTheme.typography.headlineSmall.tabular,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Number,
                 imeAction = ImeAction.Done
@@ -481,6 +483,7 @@ private fun EditingPane(
         )
 
         OutlinedTextField(
+            colors = entryFieldColors(),
             value = state.merchant,
             onValueChange = viewModel::onMerchantChange,
             label = { Text(text = "Merchant") },
@@ -595,32 +598,53 @@ private fun ReviewActionBar(
     }
 }
 
-/** The captured image, decoded downsampled; a receipt icon stands in while it loads. */
 @Composable
-private fun CapturePreview(preview: ImageBitmap?) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(PreviewHeight)
-            .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-        contentAlignment = Alignment.Center
+private fun CaptureReference(preview: ImageBitmap?, loaded: Boolean, onOpen: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .clickable(enabled = preview != null, role = Role.Button, onClick = onOpen)
+            .padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        if (preview != null) {
-            Image(
-                bitmap = preview,
-                contentDescription = "Captured receipt",
-                modifier = Modifier.fillMaxSize(),
-                // Fit rather than Crop: this image is evidence for the numbers below it. Cropping a
-                // long receipt can hide exactly the total or merchant the user is checking.
-                contentScale = ContentScale.Fit
-            )
-        } else {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Box(Modifier.size(44.dp).clip(MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
+            if (preview != null) {
+                Image(preview, null, Modifier.fillMaxSize().padding(3.dp), contentScale = ContentScale.Fit)
+            } else {
+                Icon(Icons.AutoMirrored.Filled.ReceiptLong, null)
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text("Receipt photo", style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer)
+            val caption = when {
+                preview != null -> "Open to check the original"
+                loaded -> "Photo unavailable"
+                else -> "Loading photo"
+            }
+            Text(caption, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer)
+        }
+        if (preview != null) Icon(Icons.Default.ZoomIn, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+    }
+}
+
+@Composable
+private fun ReceiptPhotoDialog(preview: ImageBitmap, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            Modifier.fillMaxWidth(0.92f).fillMaxHeight(0.82f),
+            color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.large
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Receipt photo", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    IconButton(onClick = onClose) { Icon(Icons.Default.Close, contentDescription = "Close photo") }
+                }
+                Image(preview, "Captured receipt", Modifier.weight(1f).fillMaxWidth(), contentScale = ContentScale.Fit)
+            }
         }
     }
 }

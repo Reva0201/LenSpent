@@ -1,5 +1,10 @@
 package org.umn.lensspent
 
+import org.umn.lensspent.ui.components.Perforation
+import org.umn.lensspent.ui.components.ReceiptPaperShape
+
+import org.umn.lensspent.ui.components.LoadingPanel
+import org.umn.lensspent.ui.components.pageBarColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,6 +87,7 @@ fun TransactionDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = pageBarColors(),
                 title = {
                     Text(
                         text = "Expense",
@@ -213,45 +219,28 @@ private fun FoundPane(
  */
 @Composable
 private fun AmountHeading(transaction: Transaction) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = Spacing.sm),
-        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = ReceiptPaperShape,
+        color = colors.primaryContainer,
+        contentColor = colors.onPrimaryContainer
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            CategoryBadge(category = transaction.category, size = 40.dp)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = transaction.category.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = transaction.merchant,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
+        Column(Modifier.padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                verticalAlignment = Alignment.CenterVertically) {
+                CategoryBadge(transaction.category)
+                Column(Modifier.weight(1f)) {
+                    Text(transaction.category.name, style = MaterialTheme.typography.labelMedium)
+                    Text(transaction.merchant, style = MaterialTheme.typography.titleLarge)
+                }
             }
+            Text(formatIDR(transaction.amount).replace(".", ".\u200B"),
+                style = MaterialTheme.typography.displaySmall)
+            Perforation(colors.onPrimaryContainer.copy(alpha = 0.38f))
+            Text(formatTransactionDate(transaction.occurredAt) + " · " + formatTransactionTime(transaction.occurredAt),
+                style = MaterialTheme.typography.bodySmall)
         }
-
-        Text(
-            text = formatIDR(transaction.amount),
-            style = MaterialTheme.typography.displaySmall,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-
-        Text(
-            text = "${formatTransactionDate(transaction.occurredAt)} · ${formatTransactionTime(transaction.occurredAt)}",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Spacer(modifier = Modifier.height(Spacing.xs))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -320,7 +309,7 @@ private fun DetailRow(label: String, value: String) {
 @Composable
 private fun LoadingPane(modifier: Modifier = Modifier) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        LoadingPanel("Opening expense", modifier = Modifier.padding(Spacing.xl))
     }
 }
 

@@ -28,16 +28,16 @@ import androidx.compose.runtime.remember
 object Motion {
 
     /** Pressed states and colour swaps. Barely perceptible, which is the point. */
-    const val Quick = 120
+    const val Quick = 100
 
     /** Tabs, selection pills, the pager. Movement the eye should follow, not wait for. */
-    const val Standard = 220
+    const val Standard = 210
 
     /** Content settling into place: bars, progress, share meters. */
-    const val Emphasized = 320
+    const val Emphasized = 290
 
     /** A single large figure counting to its value. The one motion allowed to take its time. */
-    const val Deliberate = 520
+    const val Deliberate = 440
 
     /** Standard material curve: accelerates gently, decelerates firmly. */
     val StandardEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)

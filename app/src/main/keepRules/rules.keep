@@ -1,39 +1,13 @@
 # R8 keep rules for LensSpent.
 #
 # AGP merges every file in src/main/keepRules and applies them to release builds only. The library
-# keep rules shipped by Room, Retrofit, ML Kit and Compose are still honoured (the release build does
+# keep rules shipped by Room, ML Kit and Compose are still honoured (the release build does
 # not set keepRules.ignoreFromAllExternalDependencies), so this file contains only what those rules
 # do not already cover, plus one deliberate hardening: the SQLite and logging seams the app calls
 # reflectively.
 #
 # Principle: keep behaviour, not names. Nothing here disables obfuscation broadly; each rule names a
 # concrete entry point.
-
-# ---------------------------------------------------------------------------------------------
-# kotlinx.serialization
-# ---------------------------------------------------------------------------------------------
-# The AI request/response classes use the compiler-generated serializer. R8 cannot see that
-# `ChatCompletionRequest.serializer()` is called reflectively by the converter, so the generated
-# `$serializer` and the companion objects are kept for the one package that is serialized.
--keepattributes *Annotation*, InnerClasses
--dontnote kotlinx.serialization.AnnotationsKt
-
--keepclassmembers class org.umn.lensspent.data.remote.** {
-    *** Companion;
-}
--keepclasseswithmembers class org.umn.lensspent.data.remote.** {
-    kotlinx.serialization.KSerializer serializer(...);
-}
--keep,includedescriptorclasses class org.umn.lensspent.data.remote.**$$serializer { *; }
-
-# Retrofit reads generic signatures of the service interface to build the call adapter.
--keepattributes Signature, Exceptions
--keep,allowobfuscation,allowshrinking interface retrofit2.Call
--keep,allowobfuscation,allowshrinking class retrofit2.Response
--keep,allowobfuscation,allowshrinking class kotlin.coroutines.Continuation
-
-# The API interface is the only Retrofit service; its method and annotations must survive.
--keep interface org.umn.lensspent.data.remote.DeepSeekApi { *; }
 
 # ---------------------------------------------------------------------------------------------
 # Room

@@ -1,21 +1,33 @@
 package org.umn.lensspent.ui
 
-import androidx.compose.animation.core.tween
+import org.umn.lensspent.ui.theme.motionTween
+import org.umn.lensspent.ui.theme.rememberAnimationsEnabled
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import org.umn.lensspent.AiChatScreen
 import org.umn.lensspent.AddExpenseScreen
 import org.umn.lensspent.AnalyticsScreen
+import org.umn.lensspent.LedgerHistoryScreen
 import org.umn.lensspent.CameraScreen
 import org.umn.lensspent.ExpenseReviewScreen
 import org.umn.lensspent.HomeScreen
@@ -49,7 +61,7 @@ object AppRoutes {
     const val Home = "home"
     const val Camera = "camera"
     const val Analytics = "analytics"
-    const val AiInsights = "ai-insights"
+    const val LedgerHistory = "ledger-history"
     const val Settings = "settings"
     const val AddExpense = "add-expense"
     const val Review = "review/{$CaptureIdArg}"
@@ -93,7 +105,21 @@ fun LensSpentNavHost(
     username: String,
     modifier: Modifier = Modifier
 ) {
-    val navController = rememberNavController()
+    // The old saved stack could include a destination removed from this graph.
+    val navController = key("offline-ledger") { rememberNavController() }
+    val displayName = rememberUpdatedState(username)
+    val motion = rememberAnimationsEnabled()
+    val selectTab: (String) -> Unit = { route ->
+        if (route != navController.currentDestination?.route) {
+            navController.navigate(route) {
+                launchSingleTop = true
+                if (route != AppRoutes.Camera) {
+                    popUpTo(AppRoutes.Home) { saveState = true }
+                    restoreState = true
+                }
+            }
+        }
+    }
 
     NavHost(
         navController = navController,
@@ -104,22 +130,24 @@ fun LensSpentNavHost(
         // distance is deliberately small: this is a ledger, and a slide that travels the full width
         // makes every tap feel like a bigger event than opening one expense.
         enterTransition = {
-            fadeIn(animationSpec = tween(ScreenFadeInMillis, easing = Motion.Decelerate)) +
-                slideInHorizontally(
-                    animationSpec = tween(ScreenFadeInMillis, easing = Motion.Decelerate),
+            val incoming = fadeIn(motionTween(ScreenFadeInMillis, motion, Motion.Decelerate))
+            if (targetState.destination.route == AppRoutes.Camera) {
+                incoming + scaleIn(motionTween(Motion.Emphasized, motion), initialScale = 0.97f)
+            } else incoming + slideInHorizontally(
+                    animationSpec = motionTween(ScreenFadeInMillis, motion, Motion.Decelerate),
                     initialOffsetX = { it / 12 }
                 )
         },
         exitTransition = {
-            fadeOut(animationSpec = tween(ScreenFadeOutMillis, easing = Motion.Accelerate))
+            fadeOut(animationSpec = motionTween(ScreenFadeOutMillis, motion, Motion.Accelerate))
         },
         popEnterTransition = {
-            fadeIn(animationSpec = tween(ScreenFadeInMillis, easing = Motion.Decelerate))
+            fadeIn(animationSpec = motionTween(ScreenFadeInMillis, motion, Motion.Decelerate))
         },
         popExitTransition = {
-            fadeOut(animationSpec = tween(ScreenFadeOutMillis, easing = Motion.Accelerate)) +
+            fadeOut(animationSpec = motionTween(ScreenFadeOutMillis, motion, Motion.Accelerate)) +
                 slideOutHorizontally(
-                    animationSpec = tween(ScreenFadeOutMillis, easing = Motion.Accelerate),
+                    animationSpec = motionTween(ScreenFadeOutMillis, motion, Motion.Accelerate),
                     targetOffsetX = { it / 12 }
                 )
         }
@@ -138,15 +166,14 @@ fun LensSpentNavHost(
 
         composable(AppRoutes.Home) {
             HomeScreen(
-                username = username,
-                onNavigateToCamera = { navController.navigate(AppRoutes.Camera) },
-                onNavigateToAnalytics = { navController.navigate(AppRoutes.Analytics) },
-                onNavigateToAiInsights = { navController.navigate(AppRoutes.AiInsights) },
+                username = displayName.value,
+                onNavigateToHistory = { selectTab(AppRoutes.LedgerHistory) },
                 onNavigateToSettings = { navController.navigate(AppRoutes.Settings) },
                 onNavigateToAddExpense = { navController.navigate(AppRoutes.AddExpense) },
                 onOpenTransaction = { transactionId ->
                     navController.navigate(AppRoutes.transaction(transactionId))
-                }
+                },
+                bottomBar = { LedgerNavigation(AppRoutes.Home, selectTab) }
             )
         }
 
@@ -211,22 +238,43 @@ fun LensSpentNavHost(
 
         composable(AppRoutes.Analytics) {
             AnalyticsScreen(
-                onNavigateBack = { navController.popBackStack() },
-                // The history in Trends is the same ledger as the dashboard's. Opening a row here
-                // pushes the same detail destination, so "See all" reaches every expense and not
-                // just the six most recent.
                 onOpenTransaction = { transactionId ->
                     navController.navigate(AppRoutes.transaction(transactionId))
-                }
+                },
+                bottomBar = { LedgerNavigation(AppRoutes.Analytics, selectTab) }
             )
         }
 
-        composable(AppRoutes.AiInsights) {
-            AiChatScreen(onNavigateBack = { navController.popBackStack() })
+        composable(AppRoutes.LedgerHistory) {
+            LedgerHistoryScreen(
+                onOpenTransaction = { transactionId ->
+                    navController.navigate(AppRoutes.transaction(transactionId))
+                },
+                bottomBar = { LedgerNavigation(AppRoutes.LedgerHistory, selectTab) }
+            )
         }
 
         composable(AppRoutes.Settings) {
             SettingsScreen(onNavigateBack = { navController.popBackStack() })
+        }
+    }
+}
+
+@Composable
+private fun LedgerNavigation(selected: String, onSelect: (String) -> Unit) {
+    NavigationBar {
+        listOf(
+            Triple(AppRoutes.Home, "Home", Icons.Default.Home),
+            Triple(AppRoutes.Camera, "Scan", Icons.Default.CameraAlt),
+            Triple(AppRoutes.LedgerHistory, "History", Icons.Default.History),
+            Triple(AppRoutes.Analytics, "Trends", Icons.Default.BarChart)
+        ).forEach { (route, label, icon) ->
+            NavigationBarItem(
+                selected = route == selected,
+                onClick = { onSelect(route) },
+                icon = { Icon(icon, null) },
+                label = { Text(label) }
+            )
         }
     }
 }

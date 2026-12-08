@@ -108,8 +108,7 @@ Ucapkan  "Bagian kategori menunjukkan ke mana uang pergi bulan ini.
 SCENE 8 - TEMA                                  4:05 - 4:25
 Aksi     Buka Pengaturan, tap Dark. Diam pada Home versi gelap.
 Ucapkan  "Tema Material 3 ini kami buat sendiri: skema warna terang dan
-          gelap, tipografi Plus Jakarta Sans, dan skala bentuk sendiri.
-          Bukan template bawaan Android Studio."
+          gelap, judul serif, dan ringkasan anggaran berbentuk struk."
 
 
 SCENE 9 - PENUTUP                               4:25 - 4:40
@@ -123,9 +122,9 @@ Aksi     Hentikan rekaman.
 
 CATATAN PENTING
   Lakukan                          Hindari
-  Sebut nama lima jenis layar:     Membuka AI chat. Build ini tanpa kunci
-  list, detail, form, fitur        API, jadi layarnya menampilkan pesan
-  native, pilihan bebas.           kunci belum diatur.
+  Sebut nama lima jenis layar:
+  list, detail, form, fitur
+  native, pilihan bebas.
 
   Sebut "argumen navigasi" pada    Membaca nama file atau kode.
   adegan detail.

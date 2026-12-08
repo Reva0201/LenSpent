@@ -1,5 +1,8 @@
 package org.umn.lensspent
 
+import org.umn.lensspent.ui.components.entryFieldColors
+import org.umn.lensspent.ui.theme.tabular
+import org.umn.lensspent.ui.components.pageBarColors
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,6 +50,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.umn.lensspent.data.model.Category
 import org.umn.lensspent.ui.components.CategoryTilePicker
+import org.umn.lensspent.ui.components.Perforation
+import org.umn.lensspent.ui.components.ReceiptPaperShape
 import org.umn.lensspent.ui.theme.Sizes
 import org.umn.lensspent.ui.theme.Spacing
 
@@ -88,10 +93,11 @@ fun AddExpenseScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = pageBarColors(),
                 title = {
                     Text(
                         text = if (uiState.isEditing) "Edit expense" else "New expense",
-                        style = MaterialTheme.typography.titleLarge
+                        style = MaterialTheme.typography.headlineMedium
                     )
                 },
                 navigationIcon = {
@@ -122,7 +128,7 @@ fun AddExpenseScreen(
                 ) {
                     if (!uiState.canSave && !uiState.isSaving) {
                         Text(
-                            text = "Fill in the amount, merchant and category to save.",
+                            text = "Amount, merchant and category are required.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -136,7 +142,7 @@ fun AddExpenseScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 52.dp),
-                        shape = MaterialTheme.shapes.medium
+                        shape = MaterialTheme.shapes.large
                     ) {
                         if (uiState.isSaving) {
                             CircularProgressIndicator(
@@ -169,16 +175,21 @@ fun AddExpenseScreen(
                 .padding(horizontal = Spacing.xl, vertical = Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(Spacing.xl)
         ) {
-            AmountField(
-                uiState = uiState,
-                onAmountChange = viewModel::onAmountChange,
-                onDone = { focusManager.clearFocus() }
-            )
-
-            MerchantField(
-                uiState = uiState,
-                onMerchantChange = viewModel::onMerchantChange
-            )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = ReceiptPaperShape,
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    AmountField(
+                        uiState = uiState,
+                        onAmountChange = viewModel::onAmountChange,
+                        onDone = { focusManager.clearFocus() }
+                    )
+                    Perforation(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.34f))
+                    MerchantField(uiState = uiState, onMerchantChange = viewModel::onMerchantChange)
+                }
+            }
 
             CategoryPicker(
                 uiState = uiState,
@@ -211,6 +222,7 @@ private fun AmountField(
     onDone: () -> Unit
 ) {
     OutlinedTextField(
+        colors = entryFieldColors(),
         value = uiState.amountText,
         onValueChange = onAmountChange,
         label = { Text("Amount") },
@@ -233,7 +245,7 @@ private fun AmountField(
                 }
             )
         },
-        textStyle = MaterialTheme.typography.headlineSmall,
+        textStyle = MaterialTheme.typography.headlineSmall.tabular,
         keyboardOptions = KeyboardOptions(
             keyboardType = KeyboardType.Number,
             imeAction = ImeAction.Done
@@ -250,6 +262,7 @@ private fun MerchantField(
     onMerchantChange: (String) -> Unit
 ) {
     OutlinedTextField(
+        colors = entryFieldColors(),
         value = uiState.merchant,
         onValueChange = onMerchantChange,
         label = { Text("Merchant") },
@@ -346,6 +359,7 @@ private fun NoteField(
     onNoteChange: (String) -> Unit
 ) {
     OutlinedTextField(
+        colors = entryFieldColors(),
         value = uiState.note,
         onValueChange = onNoteChange,
         label = { Text("Note (optional)") },
