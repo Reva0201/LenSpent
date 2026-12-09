@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.tooling.preview.Preview
 import org.umn.lensspent.ui.theme.*
 
 /** App bars sit directly on the page so a secondary screen has one continuous reading surface. */
@@ -66,10 +65,4 @@ internal fun LoadingPanel(
             }
         }
     }
-}
-
-@Preview(fontScale = 1.3f)
-@Composable
-private fun LoadingPanelPreview() {
-    LensSpentTheme { LoadingPanel("Reading the receipt", supporting = "This happens on your phone.") }
 }

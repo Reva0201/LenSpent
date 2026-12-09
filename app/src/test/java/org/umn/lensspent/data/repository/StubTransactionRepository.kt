@@ -6,6 +6,7 @@ import org.umn.lensspent.data.model.Capture
 import org.umn.lensspent.data.model.CaptureSource
 import org.umn.lensspent.data.model.CaptureStatus
 import org.umn.lensspent.data.model.Category
+import org.umn.lensspent.data.model.MerchantCorrection
 import org.umn.lensspent.data.model.Transaction
 
 /**
@@ -55,6 +56,24 @@ internal class StubTransactionRepository(
     ): Long = unused()
 
     override suspend fun updateTransaction(transaction: Transaction) = unused()
+
+    override suspend fun findPossibleDuplicate(
+        merchant: String,
+        amount: Long,
+        occurredAt: Long
+    ): Transaction? = null
+
+    override suspend fun findMerchantCorrection(merchant: String): MerchantCorrection? = null
+
+    override suspend fun rememberMerchantCorrection(
+        merchant: String,
+        correctedMerchant: String?,
+        categoryId: Long?
+    ) = unused()
+
+    override suspend fun forgetMerchantCorrection(merchant: String) = unused()
+
+    override fun observeMerchantCorrections(): Flow<List<MerchantCorrection>> = flowOf(emptyList())
 
     override suspend fun deleteTransaction(id: Long) = unused()
 

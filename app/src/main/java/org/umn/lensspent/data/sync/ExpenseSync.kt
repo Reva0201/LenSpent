@@ -164,7 +164,7 @@ class ExpenseSync(
         is AuthRequestException -> when (error.key) {
             "invalid_credentials" -> "Check your email and password and try again."
             "email_not_confirmed" -> "Confirm your email before signing in."
-            "email_address_not_authorized" -> "Email delivery is restricted in this test project."
+            "email_address_not_authorized" -> "Email delivery is restricted for this app. Try a different address or contact support."
             "email_exists", "identity_already_exists" -> "This identity already belongs to an account."
             "weak_password" -> "Choose a longer, less common password."
             "over_email_send_rate_limit", "over_request_rate_limit" -> "Too many attempts. Try again later."

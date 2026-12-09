@@ -3,18 +3,24 @@ package org.umn.lensspent.data.repository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import java.time.Instant
+import java.time.ZoneId
 import org.umn.lensspent.data.local.CaptureDao
 import org.umn.lensspent.data.local.CategoryDao
 import org.umn.lensspent.data.local.DefaultCategories
+import org.umn.lensspent.data.local.MerchantCorrectionDao
 import org.umn.lensspent.data.local.TransactionDao
 import org.umn.lensspent.data.local.entity.CaptureEntity
 import org.umn.lensspent.data.local.entity.CategoryEntity
+import org.umn.lensspent.data.local.entity.MerchantCorrectionEntity
 import org.umn.lensspent.data.local.entity.TransactionEntity
 import org.umn.lensspent.data.model.Capture
 import org.umn.lensspent.data.model.CaptureSource
 import org.umn.lensspent.data.model.CaptureStatus
 import org.umn.lensspent.data.model.Category
+import org.umn.lensspent.data.model.MerchantCorrection
 import org.umn.lensspent.data.model.Transaction
+import org.umn.lensspent.data.normalizeMerchant
 
 /**
  * Room-backed [TransactionRepository].
@@ -26,8 +32,11 @@ class OfflineTransactionRepository(
     private val transactionDao: TransactionDao,
     private val categoryDao: CategoryDao,
     private val captureDao: CaptureDao,
+    private val correctionDao: MerchantCorrectionDao,
     private val queueNewExpense: () -> Boolean = { false },
-    private val onExpenseChanged: () -> Unit = {}
+    private val onExpenseChanged: () -> Unit = {},
+    /** The zone days are resolved in: the same one the review sheet dates an expense with. */
+    private val zone: ZoneId = ZoneId.systemDefault()
 ) : TransactionRepository {
 
     override fun observeCategories(): Flow<List<Category>> =
@@ -86,6 +95,82 @@ class OfflineTransactionRepository(
         )
         onExpenseChanged()
     }
+
+    /**
+     * Looks for an existing row that matches [merchant], [amount] and the day [occurredAt] falls on.
+     *
+     * The merchant is compared normalized on both sides. SQLite cannot fold case for non-ASCII with
+     * `NOCASE`, and a stored name is whatever the user typed, so the query narrows by the two columns
+     * that are exactly comparable - the amount and the day - and the merchant key is compared here in
+     * Kotlin over that handful of rows. Narrowing first is what keeps this from being a full scan.
+     */
+    override suspend fun findPossibleDuplicate(
+        merchant: String,
+        amount: Long,
+        occurredAt: Long
+    ): Transaction? {
+        val key = normalizeMerchant(merchant)
+        if (key.isEmpty()) return null
+
+        val day = Instant.ofEpochMilli(occurredAt).atZone(zone).toLocalDate()
+        val dayStart = day.atStartOfDay(zone).toInstant().toEpochMilli()
+        val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+
+        val match = transactionDao.findSameAmountThatDay(amount, dayStart, dayEnd)
+            .firstOrNull { normalizeMerchant(it.merchant) == key }
+            ?: return null
+
+        val category = categoryDao.all().firstOrNull { it.id == match.categoryId }?.toModel()
+            ?: UncategorisedCategory
+        return match.toModel(category)
+    }
+
+    override suspend fun findMerchantCorrection(merchant: String): MerchantCorrection? {
+        val key = normalizeMerchant(merchant)
+        if (key.isEmpty()) return null
+        return correctionDao.find(key)?.let { entity ->
+            MerchantCorrection(
+                merchantKey = entity.merchantKey,
+                correctedMerchant = entity.correctedMerchant,
+                categoryId = entity.categoryId
+            ).takeIf { it.isMeaningful }
+        }
+    }
+
+    override suspend fun rememberMerchantCorrection(
+        merchant: String,
+        correctedMerchant: String?,
+        categoryId: Long?
+    ) {
+        val key = normalizeMerchant(merchant)
+        if (key.isEmpty()) return
+        val correction = MerchantCorrection(key, correctedMerchant?.trim()?.takeIf { it.isNotEmpty() }, categoryId)
+        if (!correction.isMeaningful) return
+        correctionDao.upsert(
+            MerchantCorrectionEntity(
+                merchantKey = key,
+                correctedMerchant = correction.correctedMerchant,
+                categoryId = correction.categoryId
+            )
+        )
+    }
+
+    override suspend fun forgetMerchantCorrection(merchant: String) {
+        val key = normalizeMerchant(merchant)
+        if (key.isEmpty()) return
+        correctionDao.delete(key)
+    }
+
+    override fun observeMerchantCorrections(): Flow<List<MerchantCorrection>> =
+        correctionDao.observeAll().map { rows ->
+            rows.mapNotNull { entity ->
+                MerchantCorrection(
+                    merchantKey = entity.merchantKey,
+                    correctedMerchant = entity.correctedMerchant,
+                    categoryId = entity.categoryId
+                ).takeIf { it.isMeaningful }
+            }
+        }
 
     override suspend fun deleteTransaction(id: Long) {
         transactionDao.deleteExpense(id)

@@ -104,33 +104,45 @@ class SpendingAggregatorTest {
     }
 
     @Test
-    fun `quarterMonthSeries keeps three months per quarter and ignores other quarters`() {
+    fun `halfYearMonthSeries keeps six months per half and ignores the other half`() {
         val transactions = listOf(
-            transactionOn(LocalDate.of(2026, 1, 5), 1_000L),   // Q1
-            transactionOn(LocalDate.of(2026, 3, 31), 2_000L),  // Q1, last day
-            transactionOn(LocalDate.of(2026, 4, 1), 3_000L),   // Q2, first day
-            transactionOn(LocalDate.of(2026, 12, 31), 4_000L)  // Q4
+            transactionOn(LocalDate.of(2026, 1, 5), 1_000L),   // H1, first month
+            transactionOn(LocalDate.of(2026, 6, 30), 2_000L),  // H1, last day
+            transactionOn(LocalDate.of(2026, 7, 1), 3_000L),   // H2, first day
+            transactionOn(LocalDate.of(2026, 12, 31), 4_000L)  // H2, last day
         )
 
-        val q1 = SpendingAggregator.quarterMonthSeries(transactions, 2026, 0, zone)
-        val q2 = SpendingAggregator.quarterMonthSeries(transactions, 2026, 1, zone)
+        val first = SpendingAggregator.halfYearMonthSeries(transactions, 2026, 0, zone)
+        val second = SpendingAggregator.halfYearMonthSeries(transactions, 2026, 1, zone)
 
-        assertEquals(3, q1.size)
-        assertEquals(1_000f, q1[0])   // January
-        assertEquals(0f, q1[1])       // February
-        assertEquals(2_000f, q1[2])   // March
-        // Q2 starts at April, so its first bar is April's and it must not carry Q1's March.
-        assertEquals(3_000f, q2[0])
-        assertEquals(0f, q2[1])
-        assertEquals(0f, q2[2])
+        assertEquals(SpendingAggregator.MonthsInHalf, first.size)
+        assertEquals(1_000f, first[0])   // January
+        assertEquals(2_000f, first[5])   // June
+        // The second half starts at July and must not carry June's money.
+        assertEquals(3_000f, second[0])
+        assertEquals(4_000f, second[5])  // December
     }
 
     @Test
-    fun `quarterMonthLabels name the three months of the quarter`() {
-        assertEquals(listOf("Jan", "Feb", "Mar"), SpendingAggregator.quarterMonthLabels(0))
-        assertEquals(listOf("Apr", "May", "Jun"), SpendingAggregator.quarterMonthLabels(1))
-        assertEquals(listOf("Jul", "Aug", "Sep"), SpendingAggregator.quarterMonthLabels(2))
-        assertEquals(listOf("Oct", "Nov", "Dec"), SpendingAggregator.quarterMonthLabels(3))
+    fun `halfYearMonthLabels name the six months of the half`() {
+        assertEquals(
+            listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun"),
+            SpendingAggregator.halfYearMonthLabels(0)
+        )
+        assertEquals(
+            listOf("Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
+            SpendingAggregator.halfYearMonthLabels(1)
+        )
+    }
+
+    /** The chart must be able to reach every month of the year across its two halves. */
+    @Test
+    fun `the two halves cover all twelve months with no gap or overlap`() {
+        val covered = SpendingAggregator.halfYearMonthLabels(0) +
+            SpendingAggregator.halfYearMonthLabels(1)
+
+        assertEquals(SpendingAggregator.MonthsInYear, covered.size)
+        assertEquals(SpendingAggregator.monthlyLabels, covered)
     }
 
     @Test

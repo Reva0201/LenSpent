@@ -54,12 +54,14 @@ data class AnalyticsUiState(
     val weekStart: LocalDate = SpendingAggregator.weekStart(today),
     val weekSeries: List<Float> = List(SpendingAggregator.DaysInWeek) { 0f },
     val year: Int = today.year,
-    /** Which quarter is on screen: 0 = Jan-Mar, 1 = Apr-Jun, 2 = Jul-Sep, 3 = Oct-Dec. */
-    val quarter: Int = (today.monthValue - 1) / 3,
-    /** The three months of [quarter], in whole Rupiah scaled to Float for the chart. */
-    val quarterSeries: List<Float> = List(3) { 0f },
-    /** The short month names those three bars are labelled with. */
-    val quarterLabels: List<String> = SpendingAggregator.quarterMonthLabels((today.monthValue - 1) / 3),
+    /** Which half of the year is on screen: 0 = Jan-Jun, 1 = Jul-Dec. */
+    val half: Int = if (today.monthValue <= SpendingAggregator.MonthsInHalf) 0 else 1,
+    /** The six months of [half], in whole Rupiah scaled to Float for the chart. */
+    val halfSeries: List<Float> = List(SpendingAggregator.MonthsInHalf) { 0f },
+    /** The short month names those six bars are labelled with. */
+    val halfLabels: List<String> = SpendingAggregator.halfYearMonthLabels(
+        if (today.monthValue <= SpendingAggregator.MonthsInHalf) 0 else 1
+    ),
     val history: List<Transaction> = emptyList(),
     /** The month the category breakdown describes - the same month the dashboard's hero totals. */
     val monthName: String = "",
@@ -76,17 +78,25 @@ data class AnalyticsUiState(
     val canStepForwardWeek: Boolean
         get() = weekStart.isBefore(SpendingAggregator.weekStart(today))
 
-    /** The current year and quarter together are the newest there is. */
-    val canStepForwardQuarter: Boolean
-        get() = year < today.year || (year == today.year && quarter < (today.monthValue - 1) / 3)
+    /** The current year and half together are the newest there is. */
+    val canStepForwardHalf: Boolean
+        get() = year < today.year ||
+            (year == today.year && half < (if (today.monthValue <= SpendingAggregator.MonthsInHalf) 0 else 1))
 
-    /** The first month of [quarter], for the heading. */
-    val quarterRange: String
+    /**
+     * The half, named and ranged: "Second half · Jul – Dec".
+     *
+     * Two parts because they answer different questions: which half this is, and which months that
+     * actually covers - the second is not obvious the way "Q4" was.
+     */
+    val halfTitle: String
         get() {
-            val first = quarter * 3 + 1
+            val first = half * SpendingAggregator.MonthsInHalf + 1
             val from = java.time.Month.of(first).getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
-            val to = java.time.Month.of(first + 2).getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
-            return "$from – $to"
+            val to = java.time.Month.of(first + SpendingAggregator.MonthsInHalf - 1)
+                .getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+            val name = if (half == 0) "First half" else "Second half"
+            return "$name · $from – $to"
         }
 }
 
@@ -106,7 +116,7 @@ class AnalyticsViewModel(
 
     private val dayOffset = MutableStateFlow(0)
     private val weekOffset = MutableStateFlow(0)
-    private val quarterOffset = MutableStateFlow(0)
+    private val halfOffset = MutableStateFlow(0)
     val pendingExpenseIds = repository.observePendingExpenseIds()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SubscriptionStopTimeoutMillis), emptySet())
 
@@ -114,15 +124,17 @@ class AnalyticsViewModel(
         repository.observeTransactions(),
         dayOffset,
         weekOffset,
-        quarterOffset
-    ) { transactions, dayOffsetValue, weekOffsetValue, quarterOffsetValue ->
+        halfOffset
+    ) { transactions, dayOffsetValue, weekOffsetValue, halfOffsetValue ->
         val selectedDate = today.plusDays(dayOffsetValue.toLong())
         val weekStart = todayWeekStart.plusWeeks(weekOffsetValue.toLong())
-        // The quarter index counts from the current one and walks backwards in steps of three months, so
-        // Q1 of this year, then Q4 of last year, and so on, without a separate year field to keep in step.
-        val monthIndex = (today.monthValue - 1) + quarterOffsetValue * 3
-        val selectedYear = today.year + Math.floorDiv(monthIndex, 12)
-        val selectedQuarter = Math.floorMod(monthIndex, 12) / 3
+        // The half index counts from the current one and walks backwards six months at a time, so the
+        // second half of this year, then the first half of this year, then the second half of last year -
+        // without a separate year field to keep in step.
+        val monthIndex = (today.monthValue - 1) + halfOffsetValue * SpendingAggregator.MonthsInHalf
+        val selectedYear = today.year + Math.floorDiv(monthIndex, SpendingAggregator.MonthsInYear)
+        val selectedHalf = Math.floorMod(monthIndex, SpendingAggregator.MonthsInYear) /
+            SpendingAggregator.MonthsInHalf
 
         // The month's rows are selected by the same half-open window the dashboard's total uses, so
         // the breakdown and the hero card can never describe different money.
@@ -152,10 +164,10 @@ class AnalyticsViewModel(
             weekStart = weekStart,
             weekSeries = SpendingAggregator.dailySeries(transactions, weekStart, zone),
             year = selectedYear,
-            quarter = selectedQuarter,
-            quarterSeries = SpendingAggregator.quarterMonthSeries(
-                transactions, selectedYear, selectedQuarter, zone),
-            quarterLabels = SpendingAggregator.quarterMonthLabels(selectedQuarter),
+            half = selectedHalf,
+            halfSeries = SpendingAggregator.halfYearMonthSeries(
+                transactions, selectedYear, selectedHalf, zone),
+            halfLabels = SpendingAggregator.halfYearMonthLabels(selectedHalf),
             history = transactions,
             monthName = today.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH),
             monthTotal = monthTotal,
@@ -177,8 +189,8 @@ class AnalyticsViewModel(
         weekOffset.update { (it + delta).coerceAtMost(0) }
     }
 
-    /** Steps the quarter stepper; the quarter containing today is the newest there is. */
-    fun stepQuarter(delta: Int) {
-        quarterOffset.update { (it + delta).coerceAtMost(0) }
+    /** Steps the half-year stepper; the half containing today is the newest there is. */
+    fun stepHalf(delta: Int) {
+        halfOffset.update { (it + delta).coerceAtMost(0) }
     }
 }

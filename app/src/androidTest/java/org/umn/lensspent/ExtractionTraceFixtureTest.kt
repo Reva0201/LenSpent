@@ -39,7 +39,8 @@ class ExtractionTraceFixtureTest {
         val repository = OfflineTransactionRepository(
             transactionDao = database.transactionDao(),
             categoryDao = database.categoryDao(),
-            captureDao = database.captureDao()
+            captureDao = database.captureDao(),
+            correctionDao = database.merchantCorrectionDao()
         )
         val extractor: CaptureExtractor = MlKitCaptureExtractor(
             context = context,

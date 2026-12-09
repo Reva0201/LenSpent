@@ -7,6 +7,7 @@ import java.util.UUID
 import javax.net.ssl.HttpsURLConnection
 import org.json.JSONArray
 import org.json.JSONObject
+import org.umn.lensspent.BuildConfig
 import org.umn.lensspent.data.local.entity.PendingExpense
 import org.umn.lensspent.data.local.entity.TransactionEntity
 
@@ -141,5 +142,13 @@ internal class SupabaseExpenseDataSource(private val project: String, private va
     }
 }
 
-internal const val AuthRedirect = "org.umn.lensspent.mint://auth/callback"
+/**
+ * Where the OAuth provider sends the browser back to.
+ *
+ * Built from the built-in application id rather than a literal so the debug and release artifacts each
+ * claim their own scheme - they have different app ids, so they must have different callbacks. The
+ * manifest declares the same value through a placeholder; a literal in both places was how the debug
+ * build's scheme ended up compiled into a release that could never receive it.
+ */
+internal val AuthRedirect: String get() = "${BuildConfig.OAUTH_SCHEME}://auth/callback"
 internal class AuthRequestException(val key: String) : IOException("Supabase rejected a request")

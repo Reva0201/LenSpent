@@ -34,8 +34,10 @@ import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -104,6 +106,7 @@ private val ReceiptPreviewSamplingSize = 440.dp
 fun ExpenseReviewScreen(
     captureId: Long,
     onFinished: () -> Unit,
+    onOpenExistingExpense: (Long) -> Unit = {},
     viewModel: ExpenseReviewViewModel = viewModel(factory = AppViewModelProvider.Factory)
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -184,6 +187,116 @@ fun ExpenseReviewScreen(
     // outside, all of which acknowledgeSaved() treats as the same answer.
     savedExpense?.let { saved ->
         SaveConfirmationDialog(saved = saved, onDismiss = viewModel::acknowledgeSaved)
+    }
+
+    // The duplicate warning. A dialog rather than a banner in the scroll because it must be answered
+    // before the sheet can be saved again, and a banner can be scrolled past.
+    (uiState as? ExpenseReviewUiState.Editing)?.duplicate?.let { duplicate ->
+        PossibleDuplicateDialog(
+            duplicate = duplicate,
+            onViewExisting = {
+                viewModel.dismissDuplicate()
+                onOpenExistingExpense(duplicate.id)
+            },
+            onSaveAnyway = viewModel::saveAnyway,
+            onCancel = viewModel::dismissDuplicate
+        )
+    }
+}
+
+/**
+ * "Possible duplicate" - the warning shown when a saved-looking match already exists.
+ *
+ * Names the existing expense in full so the user can recognise it without opening it: the merchant, the
+ * amount and the day is exactly enough to tell "the same receipt twice" from "two coffees". The primary
+ * action is Cancel, because the common case is a double scan; Save anyway stays available for the real
+ * repeat purchase, and nothing here merges or deletes.
+ */
+@Composable
+private fun PossibleDuplicateDialog(
+    duplicate: PossibleDuplicate,
+    onViewExisting: () -> Unit,
+    onSaveAnyway: () -> Unit,
+    onCancel: () -> Unit
+) {
+    Dialog(onDismissRequest = onCancel) {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface,
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant
+            )
+        ) {
+            Column(
+                modifier = Modifier.padding(Spacing.xl),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md)
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.size(Sizes.icon)
+                    )
+                    Text(
+                        text = "Possible duplicate",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                Text(
+                    text = "You already have an expense that looks like this one.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(Spacing.md),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = duplicate.merchant,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = formatIDR(duplicate.amountRupiah),
+                            style = MaterialTheme.typography.titleSmall.tabular,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = dayLabel(duplicate.date),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                TextButton(onClick = onViewExisting, modifier = Modifier.fillMaxWidth()) {
+                    Text("View existing expense")
+                }
+                Button(
+                    onClick = onSaveAnyway,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Text("Save anyway")
+                }
+                TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+                    Text("Cancel")
+                }
+            }
+        }
     }
 }
 
@@ -509,6 +622,16 @@ private fun EditingPane(
             onSelect = viewModel::onCategorySelected
         )
 
+        // Offered only once the user has actually changed what OCR read: a checkbox on an untouched
+        // draft invites saving a correction that corrects nothing.
+        if (state.hasCorrectedSomething) {
+            RememberCorrectionRow(
+                checked = state.rememberCorrection,
+                merchant = state.merchant.trim(),
+                onCheckedChange = viewModel::onRememberCorrectionChange
+            )
+        }
+
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Text(
                 text = "Date",
@@ -525,6 +648,48 @@ private fun EditingPane(
         }
 
         Spacer(modifier = Modifier.height(Spacing.xl))
+    }
+}
+
+/**
+ * The opt-in to remember a correction.
+ *
+ * A checkbox rather than a switch because it is one opt-in for this receipt, not a setting with an
+ * immediate effect: the correction is written only if the expense saves, and the text says so.
+ */
+@Composable
+private fun RememberCorrectionRow(
+    checked: Boolean,
+    merchant: String,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(checked = checked, onCheckedChange = onCheckedChange)
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "Remember for future scans",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = if (merchant.isNotBlank()) {
+                    "Next time a receipt from this shop is scanned, suggest \"$merchant\" and this category."
+                } else {
+                    "Next time a receipt from this shop is scanned, suggest this category."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 

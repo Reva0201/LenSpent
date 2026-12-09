@@ -6,6 +6,7 @@ import org.umn.lensspent.data.model.Capture
 import org.umn.lensspent.data.model.CaptureSource
 import org.umn.lensspent.data.model.CaptureStatus
 import org.umn.lensspent.data.model.Category
+import org.umn.lensspent.data.model.MerchantCorrection
 import org.umn.lensspent.data.model.Transaction
 
 /**
@@ -49,6 +50,45 @@ interface TransactionRepository {
     ): Long
 
     suspend fun updateTransaction(transaction: Transaction)
+
+    /**
+     * A row that looks like the same purchase as a draft about to be saved, or null.
+     *
+     * Matches on normalized merchant, exact whole-Rupiah amount and the local calendar day of
+     * [occurredAt]. Advisory only: the caller shows it and lets the user save anyway, because two
+     * coffees at the same shop on one day are a real thing. Nothing here writes.
+     */
+    suspend fun findPossibleDuplicate(
+        merchant: String,
+        amount: Long,
+        occurredAt: Long
+    ): Transaction?
+
+    /**
+     * The correction remembered for [merchant], if the user asked to remember one.
+     *
+     * [merchant] is normalized here, so callers pass what OCR read, not a key they built themselves.
+     */
+    suspend fun findMerchantCorrection(merchant: String): MerchantCorrection?
+
+    /**
+     * Remembers a correction for [merchant], or replaces the one already filed under it.
+     *
+     * Called only after the user opts in *and* the expense saves, never on its own. A null
+     * [correctedMerchant] with a [categoryId] means only the category was corrected, and vice versa;
+     * both null is a no-op.
+     */
+    suspend fun rememberMerchantCorrection(
+        merchant: String,
+        correctedMerchant: String?,
+        categoryId: Long?
+    )
+
+    /** Forgets the correction filed under [merchant]. */
+    suspend fun forgetMerchantCorrection(merchant: String)
+
+    /** Every remembered correction, newest first. */
+    fun observeMerchantCorrections(): Flow<List<MerchantCorrection>>
 
     /**
      * Deletes the expense and, when it was created from a capture, that capture row too.

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
@@ -69,13 +70,14 @@ import org.umn.lensspent.BuildConfig
 import kotlinx.coroutines.launch
 import org.umn.lensspent.data.local.NoBudgetIdr
 import org.umn.lensspent.data.local.ThemePreference
+import org.umn.lensspent.data.model.MerchantCorrection
 import org.umn.lensspent.formatIDR
 import org.umn.lensspent.ui.budgetSupportingText
 import org.umn.lensspent.ui.components.entryFieldColors
 import org.umn.lensspent.ui.components.pageBarColors
 import org.umn.lensspent.ui.parseBudgetInput
 
-private enum class SettingsEditor { Budget, Appearance, Privacy, CloudSync, About }
+private enum class SettingsEditor { Budget, Appearance, Privacy, CloudSync, About, Corrections }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,6 +92,7 @@ fun SettingsScreen(
     val confirmRemoval by viewModel.isConfirmingReceiptRemoval.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val cloudSync by viewModel.cloudSyncState.collectAsStateWithLifecycle()
+    val corrections by viewModel.merchantCorrections.collectAsStateWithLifecycle()
     val syncEnabled = cloudSync.enabled
     val scope = rememberCoroutineScope()
     var savingSync by remember { mutableStateOf(false) }
@@ -138,7 +141,7 @@ fun SettingsScreen(
         )
         SettingsEditor.CloudSync -> AlertDialog(
             onDismissRequest = closeEditor,
-            title = { Text(if (cloudSync.needsAccount) "Sign in to sync" else "Cloud sync · Test") },
+            title = { Text(if (cloudSync.needsAccount) "Sign in to sync" else "Cloud sync") },
             text = {
                 Text(when {
                     cloudSync.needsAccount ->
@@ -147,10 +150,10 @@ fun SettingsScreen(
                             "Sign in first and sync switches on by itself. Your expenses and receipt photos " +
                             "stay on this device either way."
                     syncEnabled ->
-                        "Pausing stops uploads. Already uploaded expenses stay in the test project."
+                        "Pausing stops uploads. Expenses already uploaded stay in your account."
                     else ->
-                        "Sync new expense details to a private test account tied to this installation. " +
-                            "Existing expenses and receipt photos stay on this device."
+                        "Sync new expense details to your own account, so they can be restored on another " +
+                            "phone. Existing expenses and receipt photos stay on this device."
                 })
             },
             confirmButton = {
@@ -168,10 +171,15 @@ fun SettingsScreen(
                             closeEditor()
                             if (!saved) snackbar.showSnackbar("Couldn’t update cloud sync.")
                         }
-                    }) { Text(if (syncEnabled) "Pause sync" else "Enable test sync") }
+                    }) { Text(if (syncEnabled) "Pause sync" else "Turn on sync") }
                 }
             },
             dismissButton = { TextButton(onClick = closeEditor) { Text(if (cloudSync.needsAccount) "Not now" else "Cancel") } }
+        )
+        SettingsEditor.Corrections -> CorrectionsDialog(
+            corrections = corrections,
+            onForget = viewModel::forgetMerchantCorrection,
+            onDismiss = closeEditor
         )
         SettingsEditor.About -> AlertDialog(
             onDismissRequest = closeEditor,
@@ -233,13 +241,25 @@ fun SettingsScreen(
                 }
                 if (cloudSync.available) {
                     SettingsDivider()
-                    SettingsRow(Icons.Default.Sync, "Cloud sync · Test", cloudSync.status) {
+                    SettingsRow(Icons.Default.Sync, "Cloud sync", cloudSync.status) {
                         editor = SettingsEditor.CloudSync
                     }
                 }
                 SettingsDivider()
                 SettingsRow(Icons.Default.Share, "Export data", "Share your ledger as CSV",
                     onClick = viewModel::onExportRequested)
+                SettingsDivider()
+                SettingsRow(
+                    Icons.Default.AutoFixHigh,
+                    "Scan corrections",
+                    when {
+                        corrections.isEmpty() -> "Nothing remembered yet"
+                        corrections.size == 1 -> "1 merchant remembered"
+                        else -> "${corrections.size} merchants remembered"
+                    }
+                ) {
+                    editor = SettingsEditor.Corrections
+                }
                 SettingsDivider()
                 SettingsRow(Icons.Default.Palette, "Appearance", state.themePreference.label()) {
                     editor = SettingsEditor.Appearance
@@ -309,6 +329,67 @@ private fun SettingsRow(icon: ImageVector, title: String, value: String, profile
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+@Composable
+private fun CorrectionsDialog(
+    corrections: List<MerchantCorrection>,
+    onForget: suspend (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Scan corrections") },
+        text = {
+            if (corrections.isEmpty()) {
+                Text(
+                    "Nothing remembered yet. On a receipt you scan, tick \"Remember for future scans\" " +
+                        "and the app will suggest your merchant name and category next time."
+                )
+            } else {
+                Column(
+                    Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        "Applied as suggestions when the same shop is scanned again. Never an amount " +
+                            "or a date.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    corrections.forEach { correction ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    // The normalized key is what the app matches on, so it is the
+                                    // honest name for the entry when only a category was corrected.
+                                    text = correction.correctedMerchant ?: correction.merchantKey,
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    text = if (correction.correctedMerchant != null) {
+                                        "from “${correction.merchantKey}”"
+                                    } else {
+                                        "category only"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            TextButton(onClick = {
+                                scope.launch { onForget(correction.merchantKey) }
+                            }) { Text("Forget") }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
+    )
 }
 
 @Composable

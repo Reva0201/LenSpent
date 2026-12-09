@@ -1,6 +1,7 @@
 package org.umn.lensspent.security
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,10 +35,64 @@ class ReleaseConfigurationTest {
         assertTrue(debugBlock.contains("isShrinkResources = false"))
     }
 
+    /**
+     * The manifest must declare the network permission rather than remove it.
+     *
+     * This test used to assert the opposite - that INTERNET was `tools:node="remove"` - because the app
+     * began life as an offline-only ledger. Cloud sync then arrived, the permission was added back by
+     * the *debug* manifest alone, and this assertion kept passing while every release artifact shipped
+     * with no network at all. It now checks the shipped truth instead of the original intent.
+     */
     @Test
-    fun `network permission is removed even when a library declares it`() {
+    fun `the main manifest declares internet access for sync`() {
         val manifest = File("src/main/AndroidManifest.xml").readText()
-        assertTrue(manifest.contains("android:name=\"android.permission.INTERNET\" tools:node=\"remove\""))
+        val permissionLine: String = manifest.lineSequence()
+            .firstOrNull { it.contains("android.permission.INTERNET") }
+            ?: ""
+
+        assertTrue(
+            "INTERNET must be declared in src/main, not only in a build-type manifest",
+            permissionLine.isNotBlank()
+        )
+        // The declaration itself must not be a removal. The comment above it is allowed to mention the
+        // old `tools:node="remove"` form; the permission line is not.
+        assertFalse(
+            "INTERNET must be granted, not removed: $permissionLine",
+            permissionLine.contains("tools:node=\"remove\"")
+        )
+        assertEquals(
+            "INTERNET must be granted plainly, with no node override",
+            "<uses-permission android:name=\"android.permission.INTERNET\" />",
+            permissionLine.trim()
+        )
+    }
+
+    @Test
+    fun `the oauth callback and sync service are in the main manifest`() {
+        val manifest = File("src/main/AndroidManifest.xml").readText()
+
+        assertTrue("the callback intent filter ships in release too", manifest.contains("auth\"") ||
+            manifest.contains("android:host=\"auth\""))
+        assertTrue("the callback scheme comes from the build, not a literal",
+            manifest.contains("\${oauthScheme}"))
+        assertTrue(
+            "the sync service must be declared once, in main",
+            manifest.contains("ExpenseSyncJob")
+        )
+    }
+
+    /**
+     * The debug manifest must not be the only place the app becomes usable.
+     *
+     * Its whole past failure was that INTERNET, the service and the intent filter lived there alone.
+     */
+    @Test
+    fun `the debug manifest declares no capability the release lacks`() {
+        val debug = File("src/debug/AndroidManifest.xml").readText()
+
+        assertFalse("no permission belongs only in debug", debug.contains("uses-permission"))
+        assertFalse("no activity belongs only in debug", debug.contains("<activity"))
+        assertFalse("no service belongs only in debug", debug.contains("<service"))
     }
 
     @Test

@@ -254,6 +254,11 @@ fun LensSpentNavHost(
             val captureId = entry.arguments?.getLong(CaptureIdArg) ?: return@composable
             ExpenseReviewScreen(
                 captureId = captureId,
+                onOpenExistingExpense = { transactionId ->
+                    // Pushed on top of the review rather than replacing it, so Back returns to the
+                    // still-edited draft: the ViewModel outlives the push because the entry does.
+                    navController.navigate(AppRoutes.transaction(transactionId))
+                },
                 onFinished = {
                     // Land on the dashboard, past the camera, so the saved row is visible.
                     navController.popBackStack(route = AppRoutes.Home, inclusive = false)

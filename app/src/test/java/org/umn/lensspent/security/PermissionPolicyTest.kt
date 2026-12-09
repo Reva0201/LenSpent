@@ -1,6 +1,7 @@
 package org.umn.lensspent.security
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,15 +35,24 @@ class PermissionPolicyTest {
     private val camera = File(main, "java/org/umn/lensspent/CameraScreen.kt").readText()
 
     @Test
-    fun `only camera and internet are declared`() {
+    fun `only the permissions the app actually uses are declared`() {
         val declared = Regex("""<uses-permission android:name="([^"]+)"""")
             .findAll(manifestDeclarations)
             .map { it.groupValues[1] }
             .toList()
 
+        // Camera for scanning, and the three that sync needs: the network itself, connectivity state to
+        // decide whether a sync can run, and boot completion to reschedule the periodic job. Anything
+        // beyond these four is a decision that has to be made deliberately, which is what this pins.
+        val expected = setOf(
+            "android.permission.CAMERA",
+            "android.permission.INTERNET",
+            "android.permission.ACCESS_NETWORK_STATE",
+            "android.permission.RECEIVE_BOOT_COMPLETED"
+        )
         assertTrue("camera is needed to scan: $declared", declared.contains("android.permission.CAMERA"))
-        assertTrue("the optional AI backend needs network: $declared", declared.contains("android.permission.INTERNET"))
-        assertTrue("unexpected permissions were added: $declared", declared.size == 2)
+        assertTrue("the backend needs network: $declared", declared.contains("android.permission.INTERNET"))
+        assertEquals("unexpected permissions were added: $declared", expected, declared.toSet())
     }
 
     @Test

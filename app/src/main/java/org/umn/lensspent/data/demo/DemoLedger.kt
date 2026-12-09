@@ -37,7 +37,7 @@ data class DemoExpense(
      * [daysAgo] can conveniently express.
      *
      * The two-week ledger below exists to give the dashboard and the Daily/Weekly tabs something
-     * believable. The Quarterly tab needs a different thing: whole months, across a whole year, or it
+     * believable. The half-year tab needs a different thing: whole months, across a whole year, or it
      * graphs three bars against twelve and cannot be judged. This offset counts months back from the
      * current one, so the history stays anchored to today whenever the app is installed.
      */
@@ -80,17 +80,17 @@ val DemoLedger: List<DemoExpense> = listOf(
 )
 
 /**
- * A year of monthly totals, so the Quarterly tab has a shape to show.
+ * A year of monthly totals, so the half-year tab has a shape to show.
  *
  * The ledger above is a realistic two weeks; this is the same student's year, rounded to a handful of
- * rows per month rather than the hundreds a real year would hold. Amounts are chosen so the quarters
+ * rows per month rather than the hundreds a real year would hold. Amounts are chosen so the halves
  * differ from each other - a term-start month costs more than a quiet one - because a demo where every
  * bar is the same height proves nothing about the chart.
  *
- * Every month has at least two rows, so no quarter shows an empty bar.
+ * Every month has at least two rows, so no half shows an empty bar.
  */
 val DemoHistory: List<DemoExpense> = buildList {
-    // monthsAgo 0 is the current month; 11 is eleven months back, which is the earliest quarter shown.
+    // monthsAgo 0 is the current month; 11 is eleven months back, which is the earliest month the chart can show.
     val plan = listOf(
         // (monthsAgo, [(merchant, amount, category, day)])
         Triple(0, listOf(
@@ -184,7 +184,7 @@ class DemoLedgerSeeder(
         val today = LocalDate.now(clock)
 
         // The recent ledger and the year-long history are one seeding pass: a ledger with only the two
-        // weeks would leave the Quarterly tab as empty bars, which is exactly what the chart cannot
+        // weeks would leave the half-year tab as empty bars, which is exactly what the chart cannot
         // demonstrate.
         (DemoLedger + DemoHistory).forEachIndexed { index, entry ->
             // A taxonomy the app failed to seed is not a reason to half-write the demo ledger: the

@@ -51,7 +51,8 @@ class MlKitReceiptFixtureTest {
         val repository = OfflineTransactionRepository(
             transactionDao = database.transactionDao(),
             categoryDao = database.categoryDao(),
-            captureDao = database.captureDao()
+            captureDao = database.captureDao(),
+            correctionDao = database.merchantCorrectionDao()
         )
         // Typed as the seam, not the adapter, so the debug tap `extract` offers is left at its no-op
         // default: this test is about what comes out of the pipeline, not about what it reports.

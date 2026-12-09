@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
 
     private fun receiveAuthRedirect(intent: Intent) {
         val uri = intent.data ?: return
-        if (intent.action != Intent.ACTION_VIEW || uri.scheme != "org.umn.lensspent.mint") return
+        if (intent.action != Intent.ACTION_VIEW || uri.scheme != BuildConfig.OAUTH_SCHEME) return
         intent.data = null
         lifecycleScope.launch {
             (application as LensSpentApplication).container.expenseSync.finishAuthRedirect(uri)

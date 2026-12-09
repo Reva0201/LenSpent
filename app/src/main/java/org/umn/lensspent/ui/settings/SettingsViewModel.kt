@@ -18,6 +18,7 @@ import org.umn.lensspent.SubscriptionStopTimeoutMillis
 import org.umn.lensspent.data.local.NoBudgetIdr
 import org.umn.lensspent.data.local.ThemePreference
 import org.umn.lensspent.data.local.UserPreferencesRepository
+import org.umn.lensspent.data.model.MerchantCorrection
 import org.umn.lensspent.data.model.Transaction
 import org.umn.lensspent.data.repository.CaptureImageDeleter
 import org.umn.lensspent.data.repository.TransactionRepository
@@ -67,6 +68,25 @@ class SettingsViewModel(
     private val zone: ZoneId = ZoneId.systemDefault(),
     private val expenseSync: ExpenseSync? = null
 ) : ViewModel() {
+
+    /**
+     * The corrections the user has asked the app to remember, newest first.
+     *
+     * Read straight from the repository's flow rather than folded into [uiState]: the list is a
+     * management surface, not a value the dashboard depends on, and a separate flow means adding or
+     * forgetting one repaints this list without touching the rest of settings.
+     */
+    val merchantCorrections: StateFlow<List<MerchantCorrection>> =
+        ledger.observeMerchantCorrections().stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(SubscriptionStopTimeoutMillis),
+            emptyList()
+        )
+
+    /** Forgets the correction filed under [merchantKey], leaving the expenses it produced alone. */
+    suspend fun forgetMerchantCorrection(merchantKey: String) {
+        ledger.forgetMerchantCorrection(merchantKey)
+    }
 
     val cloudSyncState: StateFlow<CloudSyncUiState> = expenseSync?.takeIf { it.configured }?.let { sync ->
         combine(sync.enabled, sync.pendingCount, sync.hasProblem, sync.syncing, sync.hasAccountFlow) {

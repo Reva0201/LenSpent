@@ -8,8 +8,20 @@
     -->
     <uses-permission android:name="android.permission.CAMERA" />
 
-    <!-- Receipt recognition is bundled and all processing is local. -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <!--
+      Receipt recognition is bundled and all local processing stays local, but the optional cloud sync
+      and account flows need the network.
+
+      This used to be `tools:node="remove"`, with the permission added back only by the debug manifest.
+      That made every release build a strictly offline ledger with no way to reach the backend, which is
+      the opposite of what this manifest's comment claimed and exactly the kind of gap that only shows up
+      when a release artifact is finally installed.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Sync reschedules itself after a reboot, and reads connectivity to decide when to run. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!--
       No storage permissions at all.
@@ -38,6 +50,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.LensSpent"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -45,7 +58,37 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+
+            <!--
+              The OAuth return leg. Supabase sends the browser back to this scheme once the provider
+              has authenticated; without it in the release manifest, sign-in completes at the provider
+              and then strands in the browser, because nothing here claims the callback.
+
+              `singleTop` matters as much as the filter: the callback arrives while the app is already
+              running and showing My account, so it must be delivered to the existing task through
+              onNewIntent rather than starting a second copy that would lose the review in progress.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="${oauthScheme}"
+                    android:host="auth"
+                    android:path="/callback" />
+            </intent-filter>
         </activity>
+
+        <!--
+          The background sync worker. Pinned by BIND_JOB_SERVICE so only the system may bind it, and
+          declared here rather than in the debug manifest because sync is a shipped feature.
+        -->
+        <service
+            android:name=".data.sync.ExpenseSyncJob"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 
 </manifest>

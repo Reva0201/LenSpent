@@ -41,6 +41,7 @@ class AppContainer(context: Context) {
             // Deliberately no fallbackToDestructiveMigration: spending history is user data, so a
             // missing migration must fail loudly in development instead of silently wiping the ledger.
             .addMigrations(LensSpentDatabase.Migration1To2)
+            .addMigrations(LensSpentDatabase.Migration2To3)
             .build()
     }
 
@@ -51,6 +52,7 @@ class AppContainer(context: Context) {
             transactionDao = database.transactionDao(),
             categoryDao = database.categoryDao(),
             captureDao = database.captureDao(),
+            correctionDao = database.merchantCorrectionDao(),
             queueNewExpense = { expenseSync.active },
             onExpenseChanged = { expenseSync.schedule() }
         )

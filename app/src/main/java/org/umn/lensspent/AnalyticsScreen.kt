@@ -68,7 +68,7 @@ import org.umn.lensspent.ui.theme.Spacing
 import org.umn.lensspent.ui.theme.motionTween
 import org.umn.lensspent.ui.theme.rememberAnimationsEnabled
 
-private val AnalyticsTabs = listOf("Daily", "Weekly", "Quarterly", "Categories")
+private val AnalyticsTabs = listOf("Daily", "Weekly", "Half-year", "Categories")
 
 private val HistoryDateFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
 
@@ -180,15 +180,19 @@ fun AnalyticsScreen(
                     }
 
                     2 -> ChartPage(
-                        title = "${uiState.year} · ${uiState.quarterRange}",
-                        data = uiState.quarterSeries,
-                        labels = uiState.quarterLabels,
+                        title = "${uiState.year} · ${uiState.halfTitle}",
+                        data = uiState.halfSeries,
+                        labels = uiState.halfLabels,
                         contentPadding = contentPadding
                     ) {
                         StepperHeader(
-                            label = "Q${uiState.quarter + 1} ${uiState.year}",
-                            nextEnabled = uiState.canStepForwardQuarter,
-                            onStep = viewModel::stepQuarter
+                            label = if (uiState.half == 0) {
+                                "Jan – Jun ${uiState.year}"
+                            } else {
+                                "Jul – Dec ${uiState.year}"
+                            },
+                            nextEnabled = uiState.canStepForwardHalf,
+                            onStep = viewModel::stepHalf
                         )
                     }
 

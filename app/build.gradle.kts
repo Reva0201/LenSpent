@@ -32,8 +32,30 @@ android {
 
         // See the note on `demoLedger` above: on for the submitted build, off for a real one.
         buildConfigField("boolean", "DEMO_LEDGER", demoLedger.get())
-        buildConfigField("String", "SUPABASE_URL", "\"\"")
-        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"\"")
+
+        // Sync configuration lives in defaultConfig, not in the debug build type, so a release build can
+        // actually reach the backend. It used to be debug-only, which meant every release candidate
+        // shipped with sync permanently off - the failure this release pass exists to catch.
+        //
+        // Both values come from Gradle properties or the environment, never from the repository, and an
+        // absent value produces an empty string. That is a supported state: the app runs as a local
+        // ledger and Settings says sign-in is unavailable, rather than crashing on a missing URL.
+        val supabaseUrl = providers.gradleProperty("supabaseUrl").orElse("").get()
+        val publishableKey = providers.gradleProperty("supabasePublishableKey").orElse("").get()
+        require(supabaseUrl.isEmpty() || Regex("https://[a-z0-9]+\\.supabase\\.co").matches(supabaseUrl)) {
+            "supabaseUrl must be a https://<ref>.supabase.co origin, or empty"
+        }
+        require(publishableKey.isEmpty() || Regex("sb_publishable_[A-Za-z0-9_-]+").matches(publishableKey)) {
+            "supabasePublishableKey must be the public sb_publishable_ key, or empty"
+        }
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$publishableKey\"")
+
+        // The OAuth return scheme follows the real application id, suffix included, so the callback the
+        // manifest claims is always the one the running app owns. A literal here meant release advertised
+        // the debug build's scheme, and the provider's registered redirect matched neither.
+        manifestPlaceholders["oauthScheme"] = "org.umn.lensspent"
+        buildConfigField("String", "OAUTH_SCHEME", "\"org.umn.lensspent\"")
     }
 
     buildTypes {
@@ -58,12 +80,11 @@ android {
         }
         debug {
             applicationIdSuffix = ".mint"
-            val supabaseUrl = providers.gradleProperty("supabaseUrl").orElse("").get()
-            val publishableKey = providers.gradleProperty("supabasePublishableKey").orElse("").get()
-            require(supabaseUrl.isEmpty() || Regex("https://[a-z0-9]+\\.supabase\\.co").matches(supabaseUrl))
-            require(publishableKey.isEmpty() || Regex("sb_publishable_[A-Za-z0-9_-]+").matches(publishableKey))
-            buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
-            buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$publishableKey\"")
+            // The suffix changes the application id, so the callback scheme has to follow it: the
+            // manifest filter and the BuildConfig check are both set here, together, so they cannot
+            // describe different schemes.
+            manifestPlaceholders["oauthScheme"] = "org.umn.lensspent.mint"
+            buildConfigField("String", "OAUTH_SCHEME", "\"org.umn.lensspent.mint\"")
             // Explicit rather than implied: a debug build must never be minified.
             isMinifyEnabled = false
             isShrinkResources = false

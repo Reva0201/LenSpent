@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.umn.lensspent.data.extraction.CaptureExtractor
 import org.umn.lensspent.data.model.Category
+import org.umn.lensspent.data.normalizeMerchant
 import org.umn.lensspent.data.parseRupiahAmount
 import org.umn.lensspent.data.repository.CaptureImageDeleter
 import org.umn.lensspent.data.repository.TransactionRepository
@@ -44,7 +45,33 @@ sealed interface ExpenseReviewUiState {
         val selectedDate: LocalDate,
         /** Today, as the ViewModel's clock sees it: the newest day an expense can be dated. */
         val today: LocalDate,
-        val isSaving: Boolean = false
+        val isSaving: Boolean = false,
+        /**
+         * What OCR originally read for the merchant, before any edit.
+         *
+         * Kept so "remember this correction" has a stable key: the user may fix the name twice before
+         * saving, and the lookup key must stay the text that will arrive again on the next scan, not
+         * whatever is in the field now. Empty when extraction read no merchant at all, which is the one
+         * case where there is nothing to remember a correction *for*.
+         */
+        val ocrMerchant: String = "",
+        /** The category extraction suggested, before the user changed it; null when it suggested none. */
+        val suggestedCategoryId: Long? = null,
+        /**
+         * Whether the user has asked to remember the corrections on screen.
+         *
+         * Off by default: remembering is a choice, and a correction that saved itself would start
+         * changing future scans without the user ever saying so.
+         */
+        val rememberCorrection: Boolean = false,
+        /**
+         * Set when a save was attempted and a likely duplicate was found.
+         *
+         * Non-null *is* the warning: it carries the row that matched so the banner can name it without
+         * a second lookup, and Save stays refused until the user answers - which is what makes "Save
+         * anyway" a decision rather than a label.
+         */
+        val duplicate: PossibleDuplicate? = null
     ) : ExpenseReviewUiState {
 
         /** Parsed from what is actually typed, every time, so the field and the truth cannot drift. */
@@ -60,8 +87,45 @@ sealed interface ExpenseReviewUiState {
                 merchant.isNotBlank() &&
                 (amountRupiah ?: 0L) > 0L &&
                 selectedCategoryId != null
+
+        /**
+         * Whether the user actually changed what OCR read, in either of the two ways that can be
+         * remembered. Drives whether the offer to remember is shown at all: offering it on an untouched
+         * draft would invite the user to save a correction that corrects nothing.
+         */
+        val hasCorrectedSomething: Boolean
+            get() = ocrMerchant.isNotBlank() && (
+                normalizeMerchant(merchant) != normalizeMerchant(ocrMerchant) ||
+                    (suggestedCategoryId != null && selectedCategoryId != suggestedCategoryId)
+                )
+
+        /** The merchant to file a correction under: what OCR read, never what the user typed. */
+        val correctionKey: String get() = normalizeMerchant(ocrMerchant)
+
+        /** The corrected name, or null when the name was left as read. */
+        val correctedMerchantOrNull: String?
+            get() = merchant.trim().takeIf {
+                ocrMerchant.isNotBlank() && normalizeMerchant(it) != normalizeMerchant(ocrMerchant)
+            }
+
+        /** The corrected category, or null when the suggestion was kept. */
+        val correctedCategoryOrNull: Long?
+            get() = selectedCategoryId?.takeIf { it != suggestedCategoryId }
     }
 }
+
+/**
+ * An existing expense that looks like the one about to be saved.
+ *
+ * Carries what the warning names and the id "View existing expense" opens, and nothing else: the
+ * comparison itself lives in the repository, and this is the answer being handed to the UI.
+ */
+data class PossibleDuplicate(
+    val id: Long,
+    val merchant: String,
+    val amountRupiah: Long,
+    val date: LocalDate
+)
 
 /**
  * The day a draft lands on after stepping [days] through the calendar, given that [today] is the newest
@@ -201,18 +265,36 @@ class ExpenseReviewViewModel(
             val draft = extractor.extract(capture)
 
             val categories = repository.observeCategories().first()
+            // A remembered correction is a suggestion, applied only to the two fields it covers and only
+            // when extraction actually read a merchant to file it under. The amount and the date are
+            // never taken from a correction: they belong to this receipt, not to the last one.
+            val correction = if (draft.merchant.isNotBlank()) {
+                repository.findMerchantCorrection(draft.merchant)
+            } else {
+                null
+            }
+            val suggestedCategoryId = draft.categoryId
+                ?: categories.firstOrNull { it.name == FallbackCategoryName }?.id
+
             _uiState.value = ExpenseReviewUiState.Editing(
                 captureId = captureId,
                 imageUri = capture.sourceUri,
-                merchant = draft.merchant,
+                merchant = correction?.correctedMerchant ?: draft.merchant,
                 amountText = draft.amountRupiah.takeIf { it > 0L }?.toString().orEmpty(),
                 categories = categories,
-                // A detected category wins; otherwise start on "Other" rather than on an arbitrary one
-                selectedCategoryId = draft.categoryId
-                    ?: categories.firstOrNull { it.name == FallbackCategoryName }?.id,
+                // A remembered category wins over the detector for the same reason the correction
+                // exists: the user already overruled the detector on this merchant once.
+                selectedCategoryId = correction?.categoryId ?: suggestedCategoryId,
                 occurredAt = draft.occurredAt,
                 selectedDate = localDateOf(draft.occurredAt, zone),
-                today = today
+                today = today,
+                ocrMerchant = draft.merchant,
+                // The *detector's* category, not the corrected one, so changing away from a remembered
+                // category can still be recognised as a change.
+                suggestedCategoryId = draft.categoryId,
+                // A correction that was already applied has nothing left to correct, so the offer stays
+                // off until the user changes something again.
+                rememberCorrection = false
             )
         }
     }
@@ -223,6 +305,10 @@ class ExpenseReviewViewModel(
 
     fun onCategorySelected(categoryId: Long) =
         updateEditing { it.copy(selectedCategoryId = categoryId) }
+
+    /** The user asked to remember the corrections currently on screen, or asked to stop. */
+    fun onRememberCorrectionChange(remember: Boolean) =
+        updateEditing { it.copy(rememberCorrection = remember) }
 
     /**
      * Steps the purchase date, keeping the time of day. Done in calendar terms rather than by adding
@@ -243,6 +329,10 @@ class ExpenseReviewViewModel(
      *
      * The write and the confirmation are both built from [confirmationOf]'s answer, so they cannot
      * describe different things, and a draft it refuses never reaches the repository at all.
+     *
+     * A likely duplicate is a *warning*, not a block on writing: the check runs before the write and,
+     * when it finds a row, parks the answer in state for the user to answer. [saveAnyway] is the path
+     * that actually writes after they have.
      */
     fun save() {
         val state = _uiState.value as? ExpenseReviewUiState.Editing ?: return
@@ -254,45 +344,121 @@ class ExpenseReviewViewModel(
 
         _uiState.value = state.copy(isSaving = true)
         viewModelScope.launch {
-            val written = try {
-                repository.addTransaction(
+            val duplicate = try {
+                repository.findPossibleDuplicate(
                     merchant = confirmation.merchant,
                     amount = confirmation.amountRupiah,
-                    categoryId = confirmation.categoryId,
-                    occurredAt = state.occurredAt,
-                    note = null,
-                    captureId = state.captureId
+                    occurredAt = state.occurredAt
                 )
-                true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Leave the sheet open with the user's input intact, so saving can simply be retried.
-                // The exception text can quote row contents, so only the type is recorded, in debug.
-                AppLog.warn("saving a reviewed expense failed", e)
-                false
+                // A failed lookup must not cost the user their save: a warning that cannot be computed
+                // is a warning not shown, which is the same place they would be without the feature.
+                AppLog.warn("duplicate lookup failed", e)
+                null
             }
-            if (!written) {
-                _uiState.value = state.copy(isSaving = false)
+
+            if (duplicate != null) {
+                // Park the draft exactly as it is, with the warning attached. Nothing is written, and
+                // the review keeps its edits, its category and its date until the user answers.
+                _uiState.value = state.copy(
+                    isSaving = false,
+                    duplicate = PossibleDuplicate(
+                        id = duplicate.id,
+                        merchant = duplicate.merchant,
+                        amountRupiah = duplicate.amount,
+                        date = localDateOf(duplicate.occurredAt, zone)
+                    )
+                )
                 return@launch
             }
 
-            // From here the row is the durable record. Cleanup is deliberately outside the failure
-            // path above: if it throws and the sheet re-enabled Save, a retry would insert a second
-            // copy of an expense that is already in the ledger. A stuck photo is recoverable by the
-            // startup sweep and the Settings action; duplicated money is not.
+            writeAndConfirm(state, confirmation)
+        }
+    }
+
+    /** The user read the duplicate warning and still means to record this receipt. */
+    fun saveAnyway() {
+        val state = _uiState.value as? ExpenseReviewUiState.Editing ?: return
+        if (state.isSaving) return
+        val confirmation = confirmationOf(state, zone) ?: return
+        _uiState.value = state.copy(isSaving = true, duplicate = null)
+        viewModelScope.launch { writeAndConfirm(state, confirmation) }
+    }
+
+    /** The user decided the match was the same purchase, so the draft goes back to being edited. */
+    fun dismissDuplicate() {
+        updateEditing { it.copy(duplicate = null) }
+    }
+
+    /**
+     * The one place an expense is written, shared by the plain save and "save anyway".
+     *
+     * Both callers have already decided to write; what remains is the transaction, the capture cleanup
+     * and the optional correction - in that order, because the correction is only promised once the
+     * expense exists.
+     */
+    private suspend fun writeAndConfirm(
+        state: ExpenseReviewUiState.Editing,
+        confirmation: SavedExpense
+    ) {
+        val written = try {
+            repository.addTransaction(
+                merchant = confirmation.merchant,
+                amount = confirmation.amountRupiah,
+                categoryId = confirmation.categoryId,
+                occurredAt = state.occurredAt,
+                note = null,
+                captureId = state.captureId
+            )
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Leave the sheet open with the user's input intact, so saving can simply be retried.
+            // The exception text can quote row contents, so only the type is recorded, in debug.
+            AppLog.warn("saving a reviewed expense failed", e)
+            false
+        }
+        if (!written) {
+            _uiState.value = state.copy(isSaving = false)
+            return
+        }
+
+        // Opt-in only, and only now that the expense exists: a correction written before the save
+        // succeeded would apply to future scans of a receipt the user never actually recorded.
+        if (state.rememberCorrection && state.hasCorrectedSomething) {
             try {
-                val imageUri = repository.confirmCaptureAndForgetExtraction(state.captureId)
-                images.delete(imageUri)
+                repository.rememberMerchantCorrection(
+                    merchant = state.ocrMerchant,
+                    correctedMerchant = state.correctedMerchantOrNull,
+                    categoryId = state.correctedCategoryOrNull
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                AppLog.warn("the expense was saved but its capture cleanup failed", e)
+                // The expense is already the record. Failing to remember a preference must not make
+                // the user think the save failed.
+                AppLog.warn("remembering a merchant correction failed", e)
             }
-            // Nothing here sets [finished] - only the user acknowledging the confirmation does, which
-            // is what keeps the dashboard from appearing before the expense has been seen to land.
-            _savedExpense.value = confirmation
         }
+
+        // From here the row is the durable record. Cleanup is deliberately outside the failure
+        // path above: if it throws and the sheet re-enabled Save, a retry would insert a second
+        // copy of an expense that is already in the ledger. A stuck photo is recoverable by the
+        // startup sweep and the Settings action; duplicated money is not.
+        try {
+            val imageUri = repository.confirmCaptureAndForgetExtraction(state.captureId)
+            images.delete(imageUri)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLog.warn("the expense was saved but its capture cleanup failed", e)
+        }
+        // Nothing here sets [finished] - only the user acknowledging the confirmation does, which
+        // is what keeps the dashboard from appearing before the expense has been seen to land.
+        _savedExpense.value = confirmation
     }
 
     /**

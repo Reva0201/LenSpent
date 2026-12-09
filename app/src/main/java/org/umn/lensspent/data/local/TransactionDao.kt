@@ -150,6 +150,27 @@ abstract class TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
     abstract suspend fun findById(id: Long): TransactionEntity?
 
+    /**
+     * Every row with [amount] on the day described by [dayStart] and [dayEnd].
+     *
+     * A list rather than one row because the merchant comparison is left to Kotlin: names are stored as
+     * typed, and SQLite's `NOCASE` only folds ASCII. The set here is tiny - one price on one day - so
+     * the cost of comparing a few names is nothing next to an expression index.
+     *
+     * Newest first, so a genuine repeat purchase warns about the most recent one.
+     */
+    @Query(
+        "SELECT * FROM transactions " +
+            "WHERE amount = :amount AND occurredAt >= :dayStart AND occurredAt < :dayEnd " +
+            "ORDER BY occurredAt DESC, id DESC"
+    )
+    abstract suspend fun findSameAmountThatDay(
+        amount: Long,
+        dayStart: Long,
+        dayEnd: Long
+    ): List<TransactionEntity>
+
+
     /** How many rows still reference a capture; used before deleting the capture row. */
     @Query("SELECT COUNT(*) FROM transactions WHERE captureId = :captureId")
     abstract suspend fun countForCapture(captureId: Long): Int

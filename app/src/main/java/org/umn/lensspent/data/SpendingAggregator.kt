@@ -19,7 +19,9 @@ object SpendingAggregator {
 
     const val DaysInWeek = 7
     const val MonthsInYear = 12
-    const val QuartersInYear = 4
+    /** A half year is six months, and there are two of them. */
+    const val MonthsInHalf = 6
+    const val HalvesInYear = 2
 
     /** Monday-first weekday initials, aligned with [dailySeries]. */
     val dailyLabels: List<String> = listOf("M", "T", "W", "T", "F", "S", "S")
@@ -106,34 +108,36 @@ object SpendingAggregator {
     }
 
     /**
-     * Three month buckets for the quarter that starts at [quarter] (0 = Q1, Jan-Mar).
+     * Six month buckets for the half of the year starting at [half] (0 = Jan-Jun, 1 = Jul-Dec).
      *
-     * A quarter rather than four aggregate bars, because "Jan, Feb, Mar" is what a person actually wants
-     * to compare when they ask how a quarter went; the quarter is the window, not the unit. Twelve bars
-     * on a phone put every label on its neighbour, and four bars throw away the shape inside each third
-     * of the year.
+     * Six bars, not twelve and not four. Twelve put every label on its neighbour on a phone; four threw
+     * away the shape inside each quarter. Six is the largest count whose labels stay readable, and a half
+     * year is a span people already think in - a semester, a term, "the first half of the year" - which a
+     * quarter is not.
      */
-    fun quarterMonthSeries(
+    fun halfYearMonthSeries(
         transactions: List<Transaction>,
         year: Int,
-        quarter: Int,
+        half: Int,
         zone: ZoneId = ZoneId.systemDefault()
     ): List<Float> {
-        val firstMonth = (quarter.coerceIn(0, QuartersInYear - 1)) * 3 + 1
-        val buckets = LongArray(3)
+        val firstMonth = (half.coerceIn(0, HalvesInYear - 1)) * MonthsInHalf + 1
+        val buckets = LongArray(MonthsInHalf)
         transactions.forEach { transaction ->
             val date = transaction.localDate(zone)
-            if (date.year == year && date.monthValue in firstMonth until firstMonth + 3) {
+            if (date.year == year && date.monthValue in firstMonth until firstMonth + MonthsInHalf) {
                 buckets[date.monthValue - firstMonth] += transaction.amount
             }
         }
         return buckets.map { it.toFloat() }
     }
 
-    /** The three short month names a quarter covers, aligned with [quarterMonthSeries]. */
-    fun quarterMonthLabels(quarter: Int): List<String> {
-        val first = (quarter.coerceIn(0, QuartersInYear - 1)) * 3 + 1
-        return (first until first + 3).map { Month.of(it).getDisplayName(TextStyle.SHORT, Locale.ENGLISH) }
+    /** The six short month names a half year covers, aligned with [halfYearMonthSeries]. */
+    fun halfYearMonthLabels(half: Int): List<String> {
+        val first = (half.coerceIn(0, HalvesInYear - 1)) * MonthsInHalf + 1
+        return (first until first + MonthsInHalf).map {
+            Month.of(it).getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+        }
     }
 
     /** Epoch millis of local midnight opening [date]; range queries are half-open [from, to). */

@@ -1,20 +1,11 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
-    <uses-permission android:name="android.permission.INTERNET" tools:node="replace" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <application>
-        <activity android:name=".MainActivity" android:launchMode="singleTop">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="org.umn.lensspent.mint" android:host="auth" android:path="/callback" />
-            </intent-filter>
-        </activity>
-        <service
-            android:name=".data.sync.ExpenseSyncJob"
-            android:exported="true"
-            android:permission="android.permission.BIND_JOB_SERVICE" />
-    </application>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+      The debug build no longer declares anything here.
+
+      INTERNET, the sync service and the OAuth intent filter used to live only in this file, which made
+      them debug-only: a release artifact had no network permission and no callback, and could not sync
+      or finish a sign-in. They are now declared once in the main manifest, and the OAuth scheme is a
+      manifest placeholder derived from the application id, so each build claims its own. Keeping the
+      duplicates here as well would only reintroduce the divergence this file caused.
+    -->
 </manifest>
