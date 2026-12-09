@@ -54,6 +54,9 @@ import org.umn.lensspent.ui.settings.BudgetDialog
 import org.umn.lensspent.ui.settings.SettingsViewModel
 import org.umn.lensspent.ui.theme.LocalLensDarkTheme
 import org.umn.lensspent.ui.theme.Motion
+import org.umn.lensspent.ui.theme.ReceiptInk
+import org.umn.lensspent.ui.theme.ReceiptPaper
+import org.umn.lensspent.ui.theme.ReceiptPaperDark
 import org.umn.lensspent.ui.theme.motionTween
 import org.umn.lensspent.ui.theme.rememberAnimationsEnabled
 import org.umn.lensspent.ui.theme.tabular
@@ -124,17 +127,17 @@ private fun BudgetReceipt(state: HomeUiState, onEdit: () -> Unit) {
         label = "Monthly budget progress")
     val label = state.spentLabel
     val dark = LocalLensDarkTheme.current
-    // The card is its own material: a dark plate in dark mode, a deep ink in light mode, so the one
-    // surface that carries the month's total never competes with the page behind it.
-    val paperInk = if (dark) Color(0xFFF4F5F8) else Color(0xFFF6F7FA)
-    val surfaceTop = if (dark) Color(0xFF2A2D34) else Color(0xFF2B2F36)
-    val surfaceBottom = if (dark) Color(0xFF1E2026) else Color(0xFF191C22)
-    val accent = if (dark) Color(0xFF9CC7E8) else Color(0xFF8FB8D6)
+    // The card is a printed receipt: warm sand paper with the app's own ink on it. In light mode that
+    // means dark text, because light text on sand is unreadable; in dark mode the stock darkens and the
+    // ink stays the light text the rest of the dashboard already uses.
+    val paper = if (dark) ReceiptPaperDark else ReceiptPaper
+    val paperInk = if (dark) Color(0xFFF4F5F8) else ReceiptInk
+    val accent = if (dark) Color(0xFFCBBF9C) else Color(0xFF2B2F36)
     val rule = paperInk.copy(alpha = 0.34f)
     Surface(onClick = onEdit, modifier = Modifier.fillMaxWidth(), shape = ReceiptPaperShape,
-        contentColor = paperInk, color = surfaceBottom) {
+        contentColor = paperInk, color = paper) {
         Column(
-            Modifier.background(Brush.linearGradient(listOf(surfaceTop, surfaceBottom)))
+            Modifier.background(paper)
                 .padding(start = 17.dp, end = 17.dp, top = 14.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {

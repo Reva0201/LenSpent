@@ -10,6 +10,16 @@ internal val ReceiptCream = Color(0xFFFFF8EA)
 /** The scan accent, once mint. Now a cool slate so the viewfinder follows the app's neutral palette. */
 internal val ReceiptAccent = Color(0xFFB9C2CE)
 
+/**
+ * The receipt card's paper, the colour the month's total is printed on.
+ *
+ * A warm sand rather than a tinted grey: it reads as paper stock, which is the metaphor the torn edge
+ * and the dashed rule already carry. The ink on top stays the app's own text colour rather than a
+ * darker brown, so the figures match the rest of the dashboard.
+ */
+internal val ReceiptPaper = Color(0xFFDFCFA8)
+internal val ReceiptPaperDark = Color(0xFF2A2820)
+
 private val MintPage = Color(0xFFF6FAF8)
 private val Graphite = Color(0xFF121316)
 private val GraphitePanel = Color(0xFF1A1C20)
