@@ -18,7 +18,7 @@ internal val ReceiptAccent = Color(0xFFB9C2CE)
  * darker brown, so the figures match the rest of the dashboard.
  */
 internal val ReceiptPaper = Color(0xFFDFCFA8)
-internal val ReceiptPaperDark = Color(0xFF2A2820)
+internal val ReceiptPaperDark = Color(0xFF3B372A)
 
 private val MintPage = Color(0xFFF6FAF8)
 private val Graphite = Color(0xFF121316)
