@@ -46,7 +46,14 @@ data class SettingsUiState(
 data class CloudSyncUiState(
     val available: Boolean = false,
     val enabled: Boolean = false,
-    val status: String = "Checking"
+    val status: String = "Checking",
+    /**
+     * True when sync is configured but there is no named account on this device.
+     *
+     * The screen uses it to explain what is missing instead of offering a switch that would refuse to
+     * turn on. A guest is still "not signed in" here: guest sync has no restore path.
+     */
+    val needsAccount: Boolean = false
 )
 
 class SettingsViewModel(
@@ -62,14 +69,21 @@ class SettingsViewModel(
 ) : ViewModel() {
 
     val cloudSyncState: StateFlow<CloudSyncUiState> = expenseSync?.takeIf { it.configured }?.let { sync ->
-        combine(sync.enabled, sync.pendingCount, sync.hasProblem, sync.syncing) { enabled, pending, failed, syncing ->
-            CloudSyncUiState(available = true, enabled = enabled, status = when {
-                !enabled -> "Off"
-                syncing -> "Syncing"
-                failed -> "Sync failed · will retry"
-                pending == 0 -> "Up to date"
-                else -> "$pending pending"
-            })
+        combine(sync.enabled, sync.pendingCount, sync.hasProblem, sync.syncing, sync.hasAccountFlow) {
+                enabled, pending, failed, syncing, hasAccount ->
+            CloudSyncUiState(
+                available = true,
+                enabled = enabled,
+                status = when {
+                    !hasAccount -> "Sign in to sync"
+                    !enabled -> "Off"
+                    syncing -> "Syncing"
+                    failed -> "Sync failed · will retry"
+                    pending == 0 -> "Up to date"
+                    else -> "$pending pending"
+                },
+                needsAccount = !hasAccount
+            )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(SubscriptionStopTimeoutMillis), CloudSyncUiState())
     } ?: MutableStateFlow(CloudSyncUiState())
 

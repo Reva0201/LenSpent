@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -41,6 +42,20 @@ class ExpenseSync(
     val account = mutableAccount.asStateFlow()
     private val mutableAccountMessage = MutableStateFlow<String?>(null)
     val accountMessage = mutableAccountMessage.asStateFlow()
+
+    /**
+     * Whether this device has an account that can hold synced expenses.
+     *
+     * A guest does not count. Guest sync is backed by an anonymous Supabase identity, which is real but
+     * cannot be signed into from another phone and is invisible in the dashboard, so offering it as
+     * "sync" would promise a restore that does not exist. Sync is therefore gated on a named account,
+     * and the settings screen uses this to say what is missing rather than showing a switch that only
+     * half works.
+     */
+    val hasAccount: Boolean get() = account.value.email != null && !account.value.guest
+
+    /** [hasAccount] as a flow, for screens that need to recompose when the account changes. */
+    val hasAccountFlow = account.map { it.email != null && !it.guest }
 
     suspend fun signIn(email: String, password: String) = accountAction {
         // A pre-account build stored the refresh token without its owner ID.
@@ -241,6 +256,9 @@ class ExpenseSync(
     suspend fun setEnabled(value: Boolean): Boolean = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!configured) return@withLock false
+            // Turning sync on needs somewhere for the rows to belong. Off is always allowed, so a
+            // signed-out device can still stop uploads.
+            if (value && !hasAccount) return@withLock false
             val saved = preferences.edit().putString("project", project).putBoolean("enabled", value).commit()
             if (!saved) return@withLock false
             mutableEnabled.value = value

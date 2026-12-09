@@ -142,27 +142,40 @@ fun SettingsScreen(
         )
         SettingsEditor.CloudSync -> AlertDialog(
             onDismissRequest = closeEditor,
-            title = { Text("Cloud sync · Test") },
+            title = { Text(if (cloudSync.needsAccount) "Sign in to sync" else "Cloud sync · Test") },
             text = {
-                Text(if (syncEnabled) {
-                    "Pausing stops uploads. Already uploaded expenses stay in the test project."
-                } else {
-                    "Sync new expense details to a private test account tied to this installation. " +
-                        "Existing expenses and receipt photos stay on this device."
+                Text(when {
+                    cloudSync.needsAccount ->
+                        "Cloud sync keeps a copy of your expenses in your own account, so you can restore " +
+                            "them on another phone if this one is lost.\n\n" +
+                            "Sign in first and sync switches on by itself. Your expenses and receipt photos " +
+                            "stay on this device either way."
+                    syncEnabled ->
+                        "Pausing stops uploads. Already uploaded expenses stay in the test project."
+                    else ->
+                        "Sync new expense details to a private test account tied to this installation. " +
+                            "Existing expenses and receipt photos stay on this device."
                 })
             },
             confirmButton = {
-                TextButton(enabled = !savingSync, onClick = {
-                    savingSync = true
-                    scope.launch {
-                        val saved = viewModel.setCloudSyncEnabled(!syncEnabled)
-                        savingSync = false
+                if (cloudSync.needsAccount) {
+                    TextButton(onClick = {
                         closeEditor()
-                        if (!saved) snackbar.showSnackbar("Couldn’t update cloud sync.")
-                    }
-                }) { Text(if (syncEnabled) "Pause sync" else "Enable test sync") }
+                        onOpenAccount()
+                    }) { Text("Set up an account") }
+                } else {
+                    TextButton(enabled = !savingSync, onClick = {
+                        savingSync = true
+                        scope.launch {
+                            val saved = viewModel.setCloudSyncEnabled(!syncEnabled)
+                            savingSync = false
+                            closeEditor()
+                            if (!saved) snackbar.showSnackbar("Couldn’t update cloud sync.")
+                        }
+                    }) { Text(if (syncEnabled) "Pause sync" else "Enable test sync") }
+                }
             },
-            dismissButton = { TextButton(onClick = closeEditor) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = closeEditor) { Text(if (cloudSync.needsAccount) "Not now" else "Cancel") } }
         )
         SettingsEditor.About -> AlertDialog(
             onDismissRequest = closeEditor,
@@ -201,7 +214,12 @@ fun SettingsScreen(
         ) {
             SettingsCard {
                 if (cloudSync.available) {
-                    SettingsRow(Icons.Default.Person, "My account", "Google or email", onClick = onOpenAccount)
+                    SettingsRow(
+                        Icons.Default.Person,
+                        "My account",
+                        if (cloudSync.needsAccount) "Not signed in" else "Signed in · Google or email",
+                        onClick = onOpenAccount
+                    )
                     SettingsDivider()
                 }
                 SettingsRow(Icons.Default.Person, "Local profile", state.username.ifBlank { "Add a display name" },
