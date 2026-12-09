@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -65,7 +64,6 @@ import org.umn.lensspent.ui.theme.tabular
 fun HomeScreen(
     username: String,
     onNavigateToHistory: () -> Unit,
-    onNavigateToSettings: () -> Unit,
     onNavigateToAddExpense: () -> Unit,
     onOpenTransaction: (Long) -> Unit,
     bottomBar: @Composable () -> Unit,
@@ -87,7 +85,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            item("header") { DashboardHeader(username, onNavigateToSettings) }
+            item("header") { DashboardHeader(username) }
             item("budget") {
                 if (state.isLoading) LoadingPanel("Opening your ledger")
                 else BudgetReceipt(state, onEdit = { editingBudget = true })
@@ -102,7 +100,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun DashboardHeader(username: String, onSettings: () -> Unit) {
+private fun DashboardHeader(username: String) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -110,9 +108,8 @@ private fun DashboardHeader(username: String, onSettings: () -> Unit) {
                 tint = MaterialTheme.colorScheme.primary)
             Text("LensSpent", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.primary)
-            FilledTonalIconButton(onClick = onSettings) {
-                Icon(Icons.Default.Settings, "Settings")
-            }
+            // The gear that used to sit here is gone: Settings is a destination in the bottom bar now, and
+            // two doors to one screen made the dashboard's own header busier than the content under it.
         }
         if (username.isNotBlank()) {
             Text("Hi, $username", style = MaterialTheme.typography.titleMedium)

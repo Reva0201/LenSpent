@@ -7,19 +7,41 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -31,6 +53,7 @@ import org.umn.lensspent.LedgerHistoryScreen
 import org.umn.lensspent.CameraScreen
 import org.umn.lensspent.ExpenseReviewScreen
 import org.umn.lensspent.HomeScreen
+import org.umn.lensspent.R
 import org.umn.lensspent.TransactionDetailScreen
 import org.umn.lensspent.data.local.UserPreferences
 import org.umn.lensspent.ui.onboarding.OnboardingScreen
@@ -171,7 +194,6 @@ fun LensSpentNavHost(
             HomeScreen(
                 username = displayName.value,
                 onNavigateToHistory = { selectTab(AppRoutes.LedgerHistory) },
-                onNavigateToSettings = { navController.navigate(AppRoutes.Settings) },
                 onNavigateToAddExpense = { navController.navigate(AppRoutes.AddExpense) },
                 onOpenTransaction = { transactionId ->
                     navController.navigate(AppRoutes.transaction(transactionId))
@@ -270,21 +292,109 @@ fun LensSpentNavHost(
     }
 }
 
+/**
+ * The floating pill at the bottom of the ledger screens.
+ *
+ * Five destinations with Scan raised in a filled circle at the centre: scanning is what the app is for,
+ * and giving it the one filled shape on the bar says so without a second colour or a longer label. The
+ * bar floats clear of the page behind it because a full-bleed bar competed with the receipt card's torn
+ * edge, which is the one place the design wants a hard horizontal line.
+ */
 @Composable
 private fun LedgerNavigation(selected: String, onSelect: (String) -> Unit) {
-    NavigationBar {
-        listOf(
-            Triple(AppRoutes.Home, "Home", Icons.Default.Home),
-            Triple(AppRoutes.Camera, "Scan", Icons.Default.CameraAlt),
-            Triple(AppRoutes.LedgerHistory, "History", Icons.Default.History),
-            Triple(AppRoutes.Analytics, "Trends", Icons.Default.BarChart)
-        ).forEach { (route, label, icon) ->
-            NavigationBarItem(
-                selected = route == selected,
-                onClick = { onSelect(route) },
-                icon = { Icon(icon, null) },
-                label = { Text(label) }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .padding(bottom = 10.dp)
+            .navigationBarsPadding(),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 3.dp,
+        shadowElevation = 8.dp
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            NavPillItem(AppRoutes.Home, "Home", Icons.Default.Home, selected, onSelect)
+            NavPillItem(AppRoutes.LedgerHistory, "History", Icons.Default.History, selected, onSelect)
+            ScanPillItem(selected == AppRoutes.Camera) { onSelect(AppRoutes.Camera) }
+            NavPillItem(AppRoutes.Analytics, "Trends", Icons.Default.BarChart, selected, onSelect)
+            NavPillItem(AppRoutes.Settings, "Settings", Icons.Default.Settings, selected, onSelect)
+        }
+    }
+}
+
+/**
+ * One plain destination: icon over label, tinted when it is the current one.
+ *
+ * The settings gear now lives here rather than only behind the dashboard's top-right button, because the
+ * bar has a slot for it and reaching a whole screen from a 24dp icon in a corner is a smaller target than
+ * the rest of the app offers.
+ */
+@Composable
+private fun RowScope.NavPillItem(
+    route: String,
+    label: String,
+    icon: ImageVector,
+    selected: String,
+    onSelect: (String) -> Unit
+) {
+    val active = route == selected
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .selectable(selected = active, role = Role.Tab, onClick = { onSelect(route) }),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(22.dp),
+            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/** The raised centre: a filled circle with the lens mark, and the word under it. */
+@Composable
+private fun RowScope.ScanPillItem(active: Boolean, onScan: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .selectable(selected = active, role = Role.Tab, onClick = onScan),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.lens_mark),
+                contentDescription = "Scan a receipt",
+                modifier = Modifier.size(24.dp),
+                tint = MaterialTheme.colorScheme.onPrimary
             )
         }
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = "Scan",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

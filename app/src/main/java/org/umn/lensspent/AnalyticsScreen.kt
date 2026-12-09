@@ -68,7 +68,7 @@ import org.umn.lensspent.ui.theme.Spacing
 import org.umn.lensspent.ui.theme.motionTween
 import org.umn.lensspent.ui.theme.rememberAnimationsEnabled
 
-private val AnalyticsTabs = listOf("Daily", "Weekly", "Yearly", "Categories")
+private val AnalyticsTabs = listOf("Daily", "Weekly", "Quarterly", "Categories")
 
 private val HistoryDateFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
 
@@ -180,15 +180,17 @@ fun AnalyticsScreen(
                     }
 
                     2 -> ChartPage(
-                        title = "${uiState.year} overview",
-                        data = uiState.yearSeries,
-                        labels = SpendingAggregator.monthlyLabels,
-                        contentPadding = contentPadding,
-                        // The Yearly compartment has no stepper, and its title already says what the
-                        // chart is. A second centred "Spending by month" heading above it was a
-                        // repeat that pushed the month axis under the ledger on a 360dp screen.
-                        header = null
-                    )
+                        title = "${uiState.year} by quarter",
+                        data = uiState.quarterSeries,
+                        labels = SpendingAggregator.quarterlyLabels,
+                        contentPadding = contentPadding
+                    ) {
+                        StepperHeader(
+                            label = "${uiState.year}",
+                            nextEnabled = uiState.canStepForwardYear,
+                            onStep = viewModel::stepYear
+                        )
+                    }
 
                     else -> CategoryPage(
                         state = uiState,

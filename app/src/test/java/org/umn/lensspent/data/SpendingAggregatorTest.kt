@@ -104,6 +104,25 @@ class SpendingAggregatorTest {
     }
 
     @Test
+    fun `quarterlySeries folds three months into each quarter and ignores other years`() {
+        val transactions = listOf(
+            transactionOn(LocalDate.of(2026, 1, 5), 1_000L),   // Q1
+            transactionOn(LocalDate.of(2026, 3, 31), 2_000L),  // Q1, last day
+            transactionOn(LocalDate.of(2026, 4, 1), 3_000L),   // Q2, first day
+            transactionOn(LocalDate.of(2026, 12, 31), 4_000L), // Q4
+            transactionOn(LocalDate.of(2025, 6, 1), 9_000L)    // another year
+        )
+
+        val series = SpendingAggregator.quarterlySeries(transactions, 2026, zone)
+
+        assertEquals(SpendingAggregator.QuartersInYear, series.size)
+        assertEquals(3_000f, series[0])
+        assertEquals(3_000f, series[1])
+        assertEquals(0f, series[2])
+        assertEquals(4_000f, series[3])
+    }
+
+    @Test
     fun `totalOn sums only the requested day`() {
         val transactions = listOf(
             transactionOn(friday, 125_000L),

@@ -54,7 +54,8 @@ data class AnalyticsUiState(
     val weekStart: LocalDate = SpendingAggregator.weekStart(today),
     val weekSeries: List<Float> = List(SpendingAggregator.DaysInWeek) { 0f },
     val year: Int = today.year,
-    val yearSeries: List<Float> = List(SpendingAggregator.MonthsInYear) { 0f },
+    /** Four quarter buckets for [year], in whole Rupiah scaled to Float for the chart. */
+    val quarterSeries: List<Float> = List(SpendingAggregator.QuartersInYear) { 0f },
     val history: List<Transaction> = emptyList(),
     /** The month the category breakdown describes - the same month the dashboard's hero totals. */
     val monthName: String = "",
@@ -70,6 +71,9 @@ data class AnalyticsUiState(
     /** The week containing today is the newest one there is. */
     val canStepForwardWeek: Boolean
         get() = weekStart.isBefore(SpendingAggregator.weekStart(today))
+
+    /** The current year is the newest one there is. */
+    val canStepForwardYear: Boolean get() = year < today.year
 }
 
 /**
@@ -88,16 +92,19 @@ class AnalyticsViewModel(
 
     private val dayOffset = MutableStateFlow(0)
     private val weekOffset = MutableStateFlow(0)
+    private val yearOffset = MutableStateFlow(0)
     val pendingExpenseIds = repository.observePendingExpenseIds()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SubscriptionStopTimeoutMillis), emptySet())
 
     val uiState: StateFlow<AnalyticsUiState> = combine(
         repository.observeTransactions(),
         dayOffset,
-        weekOffset
-    ) { transactions, dayOffsetValue, weekOffsetValue ->
+        weekOffset,
+        yearOffset
+    ) { transactions, dayOffsetValue, weekOffsetValue, yearOffsetValue ->
         val selectedDate = today.plusDays(dayOffsetValue.toLong())
         val weekStart = todayWeekStart.plusWeeks(weekOffsetValue.toLong())
+        val selectedYear = today.year + yearOffsetValue
 
         // The month's rows are selected by the same half-open window the dashboard's total uses, so
         // the breakdown and the hero card can never describe different money.
@@ -126,8 +133,8 @@ class AnalyticsViewModel(
             selectedDay = SpendingAggregator.daySummary(transactions, selectedDate, zone),
             weekStart = weekStart,
             weekSeries = SpendingAggregator.dailySeries(transactions, weekStart, zone),
-            year = today.year,
-            yearSeries = SpendingAggregator.monthlySeries(transactions, today.year, zone),
+            year = selectedYear,
+            quarterSeries = SpendingAggregator.quarterlySeries(transactions, selectedYear, zone),
             history = transactions,
             monthName = today.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH),
             monthTotal = monthTotal,
@@ -147,5 +154,10 @@ class AnalyticsViewModel(
     /** Steps the week stepper; the week containing today is the newest one there is. */
     fun stepWeek(delta: Int) {
         weekOffset.update { (it + delta).coerceAtMost(0) }
+    }
+
+    /** Steps the year stepper; the current year is the newest one there is. */
+    fun stepYear(delta: Int) {
+        yearOffset.update { (it + delta).coerceAtMost(0) }
     }
 }

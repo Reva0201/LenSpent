@@ -19,6 +19,7 @@ object SpendingAggregator {
 
     const val DaysInWeek = 7
     const val MonthsInYear = 12
+    const val QuartersInYear = 4
 
     /** Monday-first weekday initials, aligned with [dailySeries]. */
     val dailyLabels: List<String> = listOf("M", "T", "W", "T", "F", "S", "S")
@@ -27,6 +28,9 @@ object SpendingAggregator {
     val monthlyLabels: List<String> = (1..MonthsInYear).map {
         Month.of(it).getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
     }
+
+    /** Q1 to Q4, aligned with [quarterlySeries]. */
+    val quarterlyLabels: List<String> = (1..QuartersInYear).map { "Q$it" }
 
     /** Start (inclusive) of the Monday-first week containing [date]. */
     fun weekStart(date: LocalDate): LocalDate =
@@ -99,6 +103,28 @@ object SpendingAggregator {
             val date = transaction.localDate(zone)
             if (date.year == year) {
                 buckets[date.monthValue - 1] += transaction.amount
+            }
+        }
+        return buckets.map { it.toFloat() }
+    }
+
+    /**
+     * Four quarter buckets covering [year].
+     *
+     * Quarters rather than months for the year view: twelve bars on a phone-width chart put every label
+     * on top of its neighbour, and the question a year view answers - "which part of the year was
+     * expensive" - is legible at four.
+     */
+    fun quarterlySeries(
+        transactions: List<Transaction>,
+        year: Int,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): List<Float> {
+        val buckets = LongArray(QuartersInYear)
+        transactions.forEach { transaction ->
+            val date = transaction.localDate(zone)
+            if (date.year == year) {
+                buckets[(date.monthValue - 1) / 3] += transaction.amount
             }
         }
         return buckets.map { it.toFloat() }
