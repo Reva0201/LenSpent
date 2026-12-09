@@ -75,7 +75,7 @@ import org.umn.lensspent.ui.components.entryFieldColors
 import org.umn.lensspent.ui.components.pageBarColors
 import org.umn.lensspent.ui.parseBudgetInput
 
-private enum class SettingsEditor { Name, Budget, Appearance, Privacy, CloudSync, About }
+private enum class SettingsEditor { Budget, Appearance, Privacy, CloudSync, About }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -112,10 +112,6 @@ fun SettingsScreen(
     }
 
     when (editor) {
-        SettingsEditor.Name -> NameDialog(state.username, closeEditor) { name ->
-            viewModel.onNameConfirmed(name)
-            closeEditor()
-        }
         SettingsEditor.Budget -> BudgetDialog(state.monthlyBudgetIdr, closeEditor) { amount ->
             viewModel.onBudgetConfirmed(amount)
             closeEditor()
@@ -213,19 +209,16 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             SettingsCard {
-                if (cloudSync.available) {
-                    SettingsRow(
-                        Icons.Default.Person,
-                        "My account",
-                        if (cloudSync.needsAccount) "Not signed in" else "Signed in · Google or email",
-                        onClick = onOpenAccount
-                    )
-                    SettingsDivider()
-                }
-                SettingsRow(Icons.Default.Person, "Local profile", state.username.ifBlank { "Add a display name" },
-                    profile = true) {
-                    editor = SettingsEditor.Name
-                }
+                // One row for the person using the app. The account and the display name used to be
+                // separate, which read as two identities when there is only ever one: the account is
+                // the main thing here, and the name is a detail inside it.
+                SettingsRow(
+                    Icons.Default.Person,
+                    "My account",
+                    accountSummary(cloudSync, state.username),
+                    profile = true,
+                    onClick = onOpenAccount
+                )
             }
             SettingsCard {
                 SettingsRow(Icons.Default.AccountBalanceWallet, "Monthly budget",
@@ -276,6 +269,23 @@ private fun SettingsDivider() {
     HorizontalDivider(Modifier.padding(start = 49.dp))
 }
 
+/**
+ * The one line under "My account".
+ *
+ * The name leads when there is one, because that is what the user chose to be called; the account state
+ * follows it. Without a name the account state speaks alone. Both halves were separate rows before, which
+ * read as two people on one device.
+ */
+private fun accountSummary(sync: CloudSyncUiState, username: String): String {
+    val account = when {
+        !sync.available -> null
+        sync.needsAccount -> "Not signed in"
+        else -> "Signed in"
+    }
+    return listOfNotNull(username.ifBlank { null }, account).joinToString(" · ")
+        .ifBlank { "Add a display name" }
+}
+
 @Composable
 private fun SettingsRow(icon: ImageVector, title: String, value: String, profile: Boolean = false, onClick: () -> Unit) {
     Row(
@@ -299,28 +309,6 @@ private fun SettingsRow(icon: ImageVector, title: String, value: String, profile
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-}
-
-@Composable
-private fun NameDialog(storedName: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var name by rememberSaveable { mutableStateOf(storedName) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Display name") },
-        text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("Name") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onConfirm(name) }),
-                colors = entryFieldColors()
-            )
-        },
-        confirmButton = { TextButton(onClick = { onConfirm(name) }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
 }
 
 @Composable

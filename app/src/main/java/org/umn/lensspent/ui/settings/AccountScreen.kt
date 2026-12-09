@@ -6,6 +6,7 @@ import android.net.Uri
 import android.util.Patterns
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -16,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -51,12 +54,21 @@ import kotlinx.coroutines.launch
 import org.umn.lensspent.AppViewModelProvider
 import org.umn.lensspent.R
 import org.umn.lensspent.data.sync.ExpenseSync
+import org.umn.lensspent.data.local.UserPreferencesRepository
 import org.umn.lensspent.ui.components.pageBarColors
 
-class AccountViewModel(private val sync: ExpenseSync) : ViewModel() {
+class AccountViewModel(
+    private val sync: ExpenseSync,
+    private val preferences: UserPreferencesRepository
+) : ViewModel() {
     val available = sync.configured
     val account = sync.account
     val message = sync.accountMessage
+
+    /** The greeting name, which lives in the profile the account row stands for. */
+    val username = preferences.username
+
+    suspend fun setName(name: String) = preferences.setUsername(name)
 
     suspend fun google(): Uri? = sync.startGoogle()
     suspend fun signIn(email: String, password: String) = sync.signIn(email, password)
@@ -177,6 +189,8 @@ fun AccountScreen(
                         Text("Sign in with another account")
                     }
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    ProfileNameRow()
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
                     Text(
                         "Signing out turns Cloud Sync off and forgets the session. Your expenses stay on this device.",
                         style = MaterialTheme.typography.bodySmall
@@ -205,6 +219,11 @@ fun AccountScreen(
                     } else {
                         "An account lets you sync and restore expenses. You can start tracking and set this up later in Settings."
                     })
+                    // The name is part of this identity whether or not an account exists yet, so it is
+                    // editable here rather than only after signing in.
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    ProfileNameRow(viewModel)
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
                     OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(),
                         onClick = launchGoogle) {
                         Icon(
@@ -278,6 +297,54 @@ fun AccountScreen(
             if (busy) Text("Please wait…")
             (localMessage ?: message)?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
+    }
+}
+
+@Composable
+private fun ProfileNameRow(viewModel: AccountViewModel = viewModel(factory = AppViewModelProvider.Factory)) {
+    val name by viewModel.username.collectAsStateWithLifecycle(initialValue = "")
+    var editing by remember { mutableStateOf(false) }
+    var draft by rememberSaveable { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Display name", style = MaterialTheme.typography.titleSmall)
+            Text(
+                name.ifBlank { "Not set — the dashboard greets you without one" },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        TextButton(onClick = {
+            draft = name
+            editing = true
+        }) { Text(if (name.isBlank()) "Add" else "Edit") }
+    }
+
+    if (editing) {
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text("Display name") },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    label = { Text("Your name") },
+                    placeholder = { Text("Optional") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val value = draft
+                    editing = false
+                    scope.launch { viewModel.setName(value) }
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text("Cancel") } }
+        )
     }
 }
 

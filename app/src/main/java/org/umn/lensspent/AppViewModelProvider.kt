@@ -52,7 +52,7 @@ object AppViewModelProvider {
             )
         }
         initializer { AddExpenseViewModel(application().container.transactionRepository) }
-        initializer { AccountViewModel(application().container.expenseSync) }
+        initializer { AccountViewModel(application().container.expenseSync, application().container.userPreferencesRepository) }
     }
 
     /**

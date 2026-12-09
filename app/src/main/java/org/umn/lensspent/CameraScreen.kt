@@ -530,7 +530,15 @@ private fun CameraPermissionPane(
 
 
 
-private val FinderPanel = ReceiptInk
+/**
+ * The translucent bars over the viewfinder.
+ *
+ * A neutral near-black in both themes, and deliberately not the theme's surface: these bars sit on top
+ * of a camera frame, where the job is to stay out of the way of the picture. What changes is the cast,
+ * not the darkness — the fixed value this replaces carried the old green, which made the one screen
+ * lit by a real camera the only place the palette disagreed with itself.
+ */
+private val FinderPanel = Color(0xFF15171A)
 
 /** Rounded framing marks stay visible over both white paper and dark surroundings. */
 @Composable
