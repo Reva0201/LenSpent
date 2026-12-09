@@ -3,8 +3,13 @@ package org.umn.lensspent.data.local
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
+import org.umn.lensspent.data.local.entity.ExpenseSyncEntry
+import org.umn.lensspent.data.local.entity.PendingExpense
 import org.umn.lensspent.data.local.entity.TransactionEntity
+import java.util.UUID
 
 /**
  * Transaction queries.
@@ -13,25 +18,37 @@ import org.umn.lensspent.data.local.entity.TransactionEntity
  * moment a row changes - including while a capture is still being confirmed.
  */
 @Dao
-interface TransactionDao {
+abstract class TransactionDao {
 
     @Query("SELECT * FROM transactions ORDER BY occurredAt DESC, id DESC LIMIT :limit")
-    fun observeRecent(limit: Int): Flow<List<TransactionEntity>>
+    abstract fun observeRecent(limit: Int): Flow<List<TransactionEntity>>
 
     @Query(
         "SELECT * FROM transactions WHERE occurredAt >= :from AND occurredAt < :to " +
             "ORDER BY occurredAt DESC, id DESC"
     )
-    fun observeBetween(from: Long, to: Long): Flow<List<TransactionEntity>>
+    abstract fun observeBetween(from: Long, to: Long): Flow<List<TransactionEntity>>
 
     @Query(
         "SELECT COALESCE(SUM(amount), 0) FROM transactions " +
             "WHERE occurredAt >= :from AND occurredAt < :to"
     )
-    fun observeSumBetween(from: Long, to: Long): Flow<Long>
+    abstract fun observeSumBetween(from: Long, to: Long): Flow<Long>
 
     @Insert
-    suspend fun insert(entity: TransactionEntity): Long
+    protected abstract suspend fun insert(entity: TransactionEntity): Long
+
+    @Insert
+    protected abstract suspend fun insertSyncEntry(entry: ExpenseSyncEntry)
+
+    @Transaction
+    open suspend fun addExpense(entity: TransactionEntity, queueForSync: Boolean): Long {
+        val id = insert(entity)
+        if (queueForSync) {
+            insertSyncEntry(ExpenseSyncEntry(id, UUID.randomUUID().toString(), 1, pending = true))
+        }
+        return id
+    }
 
     /**
      * Updates only the user-editable columns on purpose: rewriting the whole row would reset
@@ -41,28 +58,105 @@ interface TransactionDao {
         "UPDATE transactions SET merchant = :merchant, amount = :amount, categoryId = :categoryId, " +
             "occurredAt = :occurredAt, note = :note WHERE id = :id"
     )
-    suspend fun updateFields(
+    protected abstract suspend fun updateFields(
         id: Long,
         merchant: String,
         amount: Long,
         categoryId: Long,
         occurredAt: Long,
         note: String?
-    )
+    ): Int
+
+    @Transaction
+    open suspend fun editExpense(
+        id: Long,
+        merchant: String,
+        amount: Long,
+        categoryId: Long,
+        occurredAt: Long,
+        note: String?
+    ) {
+        if (updateFields(id, merchant, amount, categoryId, occurredAt, note) > 0) markPending(id)
+    }
 
     @Query("DELETE FROM transactions WHERE id = :id")
-    suspend fun deleteById(id: Long)
+    protected abstract suspend fun deleteById(id: Long): Int
+
+    @Transaction
+    open suspend fun deleteExpense(id: Long) {
+        if (deleteById(id) > 0) markPending(id)
+    }
+
+    @Query("UPDATE expense_sync SET revision = revision + 1, pending = 1 WHERE localId = :id")
+    protected abstract suspend fun markPending(id: Long)
+
+    @Query("SELECT COUNT(*) FROM expense_sync WHERE pending = 1")
+    abstract fun observePendingCount(): Flow<Int>
+
+    @Query("SELECT localId FROM expense_sync WHERE pending = 1")
+    abstract fun observePendingIds(): Flow<List<Long>>
+
+    @Query("SELECT * FROM expense_sync WHERE pending = 1 ORDER BY localId LIMIT 1")
+    protected abstract suspend fun firstPendingEntry(): ExpenseSyncEntry?
+
+    @Transaction
+    open suspend fun nextPendingExpense(): PendingExpense? {
+        val entry = firstPendingEntry() ?: return null
+        return PendingExpense(entry, findById(entry.localId))
+    }
+
+    @Query("UPDATE expense_sync SET pending = 0 WHERE localId = :id AND revision = :revision")
+    abstract suspend fun acknowledgeExpense(id: Long, revision: Long)
+
+    @Query("SELECT * FROM expense_sync WHERE remoteId = :remoteId LIMIT 1")
+    protected abstract suspend fun findSyncEntry(remoteId: String): ExpenseSyncEntry?
+
+    @Update
+    protected abstract suspend fun updateSyncEntry(entry: ExpenseSyncEntry)
+
+    @Query("SELECT id FROM categories WHERE id = :requestedId OR iconKey = 'other' ORDER BY id = :requestedId DESC LIMIT 1")
+    protected abstract suspend fun resolveRemoteCategory(requestedId: Long): Long?
+
+    @Transaction
+    open suspend fun mergeRemoteExpense(remoteId: String, revision: Long, expense: TransactionEntity?) {
+        val entry = findSyncEntry(remoteId)
+        if (entry != null && (entry.pending || entry.revision > revision)) return
+
+        if (expense == null) {
+            if (entry != null) {
+                deleteById(entry.localId)
+                if (entry.revision < revision) updateSyncEntry(entry.copy(revision = revision))
+            }
+            return
+        }
+
+        val categoryId = checkNotNull(resolveRemoteCategory(expense.categoryId))
+        val current = entry?.let { findById(it.localId) }
+        if (current == null) {
+            val id = insert(expense.copy(id = entry?.localId ?: 0L, categoryId = categoryId))
+            if (entry == null) insertSyncEntry(ExpenseSyncEntry(id, remoteId, revision, pending = false))
+        } else {
+            val merged = current.copy(
+                merchant = expense.merchant, amount = expense.amount, categoryId = categoryId,
+                occurredAt = expense.occurredAt, note = expense.note
+            )
+            if (merged != current) {
+                updateFields(current.id, merged.merchant, merged.amount, merged.categoryId, merged.occurredAt, merged.note)
+            }
+        }
+        if (entry != null && entry.revision < revision) updateSyncEntry(entry.copy(revision = revision))
+    }
 
     @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
-    suspend fun findById(id: Long): TransactionEntity?
+    abstract suspend fun findById(id: Long): TransactionEntity?
 
     /** How many rows still reference a capture; used before deleting the capture row. */
     @Query("SELECT COUNT(*) FROM transactions WHERE captureId = :captureId")
-    suspend fun countForCapture(captureId: Long): Int
+    abstract suspend fun countForCapture(captureId: Long): Int
 
     /** Detaches every row from its capture, for the "remove receipt data" action. */
     @Query("UPDATE transactions SET captureId = NULL")
-    suspend fun clearCaptureLinks()
+    abstract suspend fun clearCaptureLinks()
 
     /**
      * One row, observed.
@@ -71,5 +165,5 @@ interface TransactionDao {
      * "no longer here" instead of showing a stale copy of an expense the user just removed.
      */
     @Query("SELECT * FROM transactions WHERE id = :id")
-    fun observeById(id: Long): Flow<TransactionEntity?>
+    abstract fun observeById(id: Long): Flow<TransactionEntity?>
 }

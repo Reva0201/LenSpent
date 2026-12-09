@@ -33,6 +33,7 @@
 
     <!-- Settings that identify the user: name, budget, AI consent, theme. -->
     <exclude domain="file" path="datastore/user_preferences.preferences_pb" />
+    <exclude domain="sharedpref" path="expense_sync.xml" />
 
     <!-- App-private receipt images. -->
     <exclude domain="file" path="receipts/" />

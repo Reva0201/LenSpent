@@ -1,7 +1,6 @@
 package org.umn.lensspent.ui.components
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
@@ -13,12 +12,9 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import org.umn.lensspent.R
 import kotlin.math.roundToInt
 
 /** A thermal receipt's torn edge, sized in dp so it stays fine on large displays. */
@@ -53,14 +49,4 @@ internal fun Perforation(color: Color, modifier: Modifier = Modifier) {
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
         )
     }
-}
-
-@Composable
-internal fun ReceiptArtwork(modifier: Modifier = Modifier) {
-    Image(
-        painter = painterResource(R.drawable.receipt_scan_teal),
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = modifier
-    )
 }

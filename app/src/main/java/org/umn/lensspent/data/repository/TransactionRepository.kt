@@ -1,6 +1,7 @@
 package org.umn.lensspent.data.repository
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import org.umn.lensspent.data.model.Capture
 import org.umn.lensspent.data.model.CaptureSource
 import org.umn.lensspent.data.model.CaptureStatus
@@ -22,6 +23,8 @@ interface TransactionRepository {
 
     /** Most recent expenses first; [limit] keeps the dashboard query cheap. */
     fun observeTransactions(limit: Int = AllTransactions): Flow<List<Transaction>>
+
+    fun observePendingExpenseIds(): Flow<Set<Long>> = flowOf(emptySet())
 
     /**
      * One expense by id, for the detail screen.

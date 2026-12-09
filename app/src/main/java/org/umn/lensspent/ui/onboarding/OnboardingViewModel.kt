@@ -11,9 +11,17 @@ import org.umn.lensspent.data.local.NoBudgetIdr
 import org.umn.lensspent.data.local.UserPreferencesRepository
 import org.umn.lensspent.ui.parseBudgetInput
 
-/** Which of the two pages is on screen. */
+/**
+ * Which of the three pages is on screen.
+ *
+ * [Account] sits between the welcome page and the profile because the profile is what the account
+ * answers for: a returning user signing in on a new phone should not be asked to invent a name and a
+ * budget the account already has. Setting up later just moves past it to [Profile], so a device used
+ * without an account still gets the same two questions in the same place.
+ */
 enum class OnboardingStep {
     Agreement,
+    Account,
     Profile
 }
 
@@ -53,6 +61,20 @@ data class OnboardingUiState(
 }
 
 /**
+ * The step after accepting the welcome page.
+ *
+ * Pure and top-level so the order can be checked without a DataStore, a ViewModel or a device: the
+ * sequence is the part that matters and the part that is easiest to break by reordering an enum.
+ */
+internal fun stepAfterAgreeing(): OnboardingStep = OnboardingStep.Account
+
+/** The step after the account page, whether it was completed or skipped. */
+internal fun stepAfterAccount(): OnboardingStep = OnboardingStep.Profile
+
+/** The step behind the profile page. */
+internal fun stepAfterProfileBack(): OnboardingStep = OnboardingStep.Account
+
+/**
  * Drives the first launch.
  *
  * Onboarding is the one screen that cannot skip the store: it exists to fill it, so it talks to the
@@ -63,11 +85,14 @@ class OnboardingViewModel(private val preferences: UserPreferencesRepository) : 
     private val _uiState = MutableStateFlow(OnboardingUiState())
     val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
 
-    /** The disclosure page was read and accepted; the profile page follows it. */
-    fun onAgree() = _uiState.update { it.copy(step = OnboardingStep.Profile) }
+    /** The disclosure page was read and accepted; the account offer follows it. */
+    fun onAgree() = _uiState.update { it.copy(step = stepAfterAgreeing()) }
 
-    /** Back to the disclosure, with the typed name kept: backing up is not meant to cost anything. */
-    fun onBackToAgreement() = _uiState.update { it.copy(step = OnboardingStep.Agreement) }
+    /** The account step was finished or declined; either way the profile page follows it. */
+    fun onAccountStepDone() = _uiState.update { it.copy(step = stepAfterAccount()) }
+
+    /** Back to the account offer, with the typed name kept: backing up is not meant to cost anything. */
+    fun onBackToAccount() = _uiState.update { it.copy(step = stepAfterProfileBack()) }
 
     fun onUsernameChange(username: String) = _uiState.update { it.copy(username = username) }
 

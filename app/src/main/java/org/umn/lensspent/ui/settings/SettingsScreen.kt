@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
@@ -49,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +66,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import java.util.Locale
 import org.umn.lensspent.AppViewModelProvider
 import org.umn.lensspent.BuildConfig
+import kotlinx.coroutines.launch
 import org.umn.lensspent.data.local.NoBudgetIdr
 import org.umn.lensspent.data.local.ThemePreference
 import org.umn.lensspent.formatIDR
@@ -72,12 +75,13 @@ import org.umn.lensspent.ui.components.entryFieldColors
 import org.umn.lensspent.ui.components.pageBarColors
 import org.umn.lensspent.ui.parseBudgetInput
 
-private enum class SettingsEditor { Name, Budget, Appearance, Privacy, About }
+private enum class SettingsEditor { Name, Budget, Appearance, Privacy, CloudSync, About }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     onNavigateBack: () -> Unit,
+    onOpenAccount: () -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = AppViewModelProvider.Factory)
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -85,6 +89,10 @@ fun SettingsScreen(
     val confirmExport by viewModel.isConfirmingExport.collectAsStateWithLifecycle()
     val confirmRemoval by viewModel.isConfirmingReceiptRemoval.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val cloudSync by viewModel.cloudSyncState.collectAsStateWithLifecycle()
+    val syncEnabled = cloudSync.enabled
+    val scope = rememberCoroutineScope()
+    var savingSync by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     var editor by rememberSaveable { mutableStateOf<SettingsEditor?>(null) }
     val closeEditor = { editor = null }
@@ -120,8 +128,9 @@ fun SettingsScreen(
             onDismissRequest = closeEditor,
             title = { Text("Data & privacy") },
             text = {
-                Text("Expenses and receipt photos are stored on this device. " +
-                    "Receipt recognition runs offline.")
+                Text("Receipt photos and recognition stay on this device. " +
+                    if (syncEnabled) "Test sync sends new expense details to Supabase."
+                    else "New expenses are stored on this device.")
             },
             confirmButton = { TextButton(onClick = closeEditor) { Text("Done") } },
             dismissButton = {
@@ -130,6 +139,30 @@ fun SettingsScreen(
                     viewModel.onReceiptRemovalRequested()
                 }) { Text("Delete receipt photos") }
             }
+        )
+        SettingsEditor.CloudSync -> AlertDialog(
+            onDismissRequest = closeEditor,
+            title = { Text("Cloud sync · Test") },
+            text = {
+                Text(if (syncEnabled) {
+                    "Pausing stops uploads. Already uploaded expenses stay in the test project."
+                } else {
+                    "Sync new expense details to a private test account tied to this installation. " +
+                        "Existing expenses and receipt photos stay on this device."
+                })
+            },
+            confirmButton = {
+                TextButton(enabled = !savingSync, onClick = {
+                    savingSync = true
+                    scope.launch {
+                        val saved = viewModel.setCloudSyncEnabled(!syncEnabled)
+                        savingSync = false
+                        closeEditor()
+                        if (!saved) snackbar.showSnackbar("Couldn’t update cloud sync.")
+                    }
+                }) { Text(if (syncEnabled) "Pause sync" else "Enable test sync") }
+            },
+            dismissButton = { TextButton(onClick = closeEditor) { Text("Cancel") } }
         )
         SettingsEditor.About -> AlertDialog(
             onDismissRequest = closeEditor,
@@ -167,6 +200,10 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             SettingsCard {
+                if (cloudSync.available) {
+                    SettingsRow(Icons.Default.Person, "My account", "Google or email", onClick = onOpenAccount)
+                    SettingsDivider()
+                }
                 SettingsRow(Icons.Default.Person, "Local profile", state.username.ifBlank { "Add a display name" },
                     profile = true) {
                     editor = SettingsEditor.Name
@@ -182,6 +219,12 @@ fun SettingsScreen(
                     if (state.storedReceiptBytes > 0) "${formatBytes(state.storedReceiptBytes)} of receipt photos"
                     else "Stored on this device") {
                     editor = SettingsEditor.Privacy
+                }
+                if (cloudSync.available) {
+                    SettingsDivider()
+                    SettingsRow(Icons.Default.Sync, "Cloud sync · Test", cloudSync.status) {
+                        editor = SettingsEditor.CloudSync
+                    }
                 }
                 SettingsDivider()
                 SettingsRow(Icons.Default.Share, "Export data", "Share your ledger as CSV",

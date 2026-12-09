@@ -20,22 +20,23 @@ Lima jenis layar yang diwajibkan sudah ada:
 | Pilihan bebas | `AnalyticsScreen.kt` | Trends: Daily, Weekly, Yearly, Categories |
 
 APK debug tersedia terpisah dari arsip kode sumber.
-Build ulang: `gradlew.bat :app:assembleDebug`
+Build ulang: `gradlew.bat :app:assembleDebug`. Untuk APK UAS dengan sinkronisasi,
+ikuti [konfigurasi Supabase](supabase/README.md).
 
 Artwork untuk pemindai dan halaman pembuka tersedia di `app/src/main/res/drawable-nodpi`.
 Lihat [catatan artwork](docs/receipt-artwork.md) untuk sumber dan prompt.
 
 ## Privasi dan keamanan
 
-- Pemindaian struk dan pencatatan pengeluaran berjalan secara lokal. Aplikasi tidak
-  meminta izin internet.
+- Pemindaian struk dan pencatatan pengeluaran berjalan secara lokal. APK UAS dapat
+  menyinkronkan detail pengeluaran baru setelah pengguna mengaktifkan sinkronisasi di Settings.
 - Foto struk disimpan hanya di penyimpanan internal privat aplikasi, lalu dihapus
   setelah konfirmasi, pembatalan, atau penghapusan transaksi.
 - Backup cloud dan pemindahan ke perangkat baru dinonaktifkan untuk buku besar,
   preferensi, dan gambar struk.
 - Saat mengekspor, pengguna memilih aplikasi tujuan melalui menu berbagi Android.
-- Izin yang dipakai: kamera saja, dan hanya diminta saat kamera dibuka. Galeri memakai
-  pemilih foto sistem. Tidak ada izin penyimpanan.
+- Izin kamera hanya diminta saat kamera dibuka. Galeri memakai pemilih foto sistem.
+  APK UAS juga memakai jaringan untuk sinkronisasi pengeluaran.
 
 ## Anggota kelompok
 

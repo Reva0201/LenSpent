@@ -25,7 +25,9 @@ import org.umn.lensspent.data.model.Transaction
 class OfflineTransactionRepository(
     private val transactionDao: TransactionDao,
     private val categoryDao: CategoryDao,
-    private val captureDao: CaptureDao
+    private val captureDao: CaptureDao,
+    private val queueNewExpense: () -> Boolean = { false },
+    private val onExpenseChanged: () -> Unit = {}
 ) : TransactionRepository {
 
     override fun observeCategories(): Flow<List<Category>> =
@@ -33,6 +35,9 @@ class OfflineTransactionRepository(
 
     override fun observeTransactions(limit: Int): Flow<List<Transaction>> =
         withCategories(transactionDao.observeRecent(limit))
+
+    override fun observePendingExpenseIds(): Flow<Set<Long>> =
+        transactionDao.observePendingIds().map { it.toSet() }
 
     override fun observeTransactionsBetween(fromMillis: Long, toMillis: Long): Flow<List<Transaction>> =
         withCategories(transactionDao.observeBetween(fromMillis, toMillis))
@@ -60,19 +65,18 @@ class OfflineTransactionRepository(
         occurredAt: Long,
         note: String?,
         captureId: Long?
-    ): Long = transactionDao.insert(
-        TransactionEntity(
-            merchant = merchant,
-            amount = amount,
-            categoryId = categoryId,
-            occurredAt = occurredAt,
-            note = note,
-            captureId = captureId
+    ): Long {
+        val id = transactionDao.addExpense(
+            TransactionEntity(merchant = merchant, amount = amount, categoryId = categoryId,
+                occurredAt = occurredAt, note = note, captureId = captureId),
+            queueForSync = queueNewExpense()
         )
-    )
+        onExpenseChanged()
+        return id
+    }
 
     override suspend fun updateTransaction(transaction: Transaction) {
-        transactionDao.updateFields(
+        transactionDao.editExpense(
             id = transaction.id,
             merchant = transaction.merchant,
             amount = transaction.amount,
@@ -80,9 +84,13 @@ class OfflineTransactionRepository(
             occurredAt = transaction.occurredAt,
             note = transaction.note
         )
+        onExpenseChanged()
     }
 
-    override suspend fun deleteTransaction(id: Long) = transactionDao.deleteById(id)
+    override suspend fun deleteTransaction(id: Long) {
+        transactionDao.deleteExpense(id)
+        onExpenseChanged()
+    }
 
     /**
      * Deletes the row and its capture together.
@@ -93,7 +101,7 @@ class OfflineTransactionRepository(
      */
     override suspend fun deleteTransactionAndOrphanCapture(id: Long): String? {
         val transaction = transactionDao.findById(id) ?: return null
-        transactionDao.deleteById(id)
+        deleteTransaction(id)
         return releaseCaptureIfUnreferenced(transaction.captureId)
     }
 

@@ -9,6 +9,7 @@ import org.umn.lensspent.data.local.UserPreferencesRepository
 import org.umn.lensspent.data.repository.CaptureImageDeleter
 import org.umn.lensspent.data.repository.OfflineTransactionRepository
 import org.umn.lensspent.data.repository.TransactionRepository
+import org.umn.lensspent.data.sync.ExpenseSync
 
 /**
  * Holds the singletons the app needs: the database and the repositories built on top of it, plus the
@@ -39,14 +40,19 @@ class AppContainer(context: Context) {
         )
             // Deliberately no fallbackToDestructiveMigration: spending history is user data, so a
             // missing migration must fail loudly in development instead of silently wiping the ledger.
+            .addMigrations(LensSpentDatabase.Migration1To2)
             .build()
     }
+
+    val expenseSync: ExpenseSync by lazy { ExpenseSync(applicationContext, database.transactionDao()) }
 
     val transactionRepository: TransactionRepository by lazy {
         OfflineTransactionRepository(
             transactionDao = database.transactionDao(),
             categoryDao = database.categoryDao(),
-            captureDao = database.captureDao()
+            captureDao = database.captureDao(),
+            queueNewExpense = { expenseSync.active },
+            onExpenseChanged = { expenseSync.schedule() }
         )
     }
 

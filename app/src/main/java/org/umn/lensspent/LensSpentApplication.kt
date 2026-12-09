@@ -31,6 +31,7 @@ class LensSpentApplication : Application() {
             if (BuildConfig.DEMO_LEDGER) {
                 DemoLedgerSeeder(container.transactionRepository).seedIfEmpty()
             }
+            container.expenseSync.schedule()
             // Receipt images are written before the capture row that names them, so a crash, a
             // cancelled extraction or a killed process can leave a private file nothing points at.
             // Sweeping at startup closes that window without touching a file a live capture owns.

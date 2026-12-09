@@ -195,7 +195,7 @@ private fun FoundPane(
         }
 
         Text(
-            text = "Stored on this device only. Nothing about this expense is sent anywhere.",
+            text = "Receipt photos and raw scan text stay on this device.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

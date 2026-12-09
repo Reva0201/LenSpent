@@ -88,6 +88,8 @@ class AnalyticsViewModel(
 
     private val dayOffset = MutableStateFlow(0)
     private val weekOffset = MutableStateFlow(0)
+    val pendingExpenseIds = repository.observePendingExpenseIds()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SubscriptionStopTimeoutMillis), emptySet())
 
     val uiState: StateFlow<AnalyticsUiState> = combine(
         repository.observeTransactions(),

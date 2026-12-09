@@ -6,14 +6,16 @@ import androidx.compose.ui.graphics.Color
 
 internal val ReceiptInk = Color(0xFF172420)
 internal val ReceiptCream = Color(0xFFFFF8EA)
-internal val ReceiptAccent = Color(0xFFB7EBCD)
+
+/** The scan accent, once mint. Now a cool slate so the viewfinder follows the app's neutral palette. */
+internal val ReceiptAccent = Color(0xFFB9C2CE)
 
 private val MintPage = Color(0xFFF6FAF8)
-private val Graphite = Color(0xFF111D17)
-private val GraphitePanel = Color(0xFF19271E)
+private val Graphite = Color(0xFF121316)
+private val GraphitePanel = Color(0xFF1A1C20)
 private val Emerald = Color(0xFF08724C)
 private val SeaGlass = Color(0xFFA9E6C3)
-private val NightText = Color(0xFFF0F7F2)
+private val NightText = Color(0xFFEDEEF1)
 
 internal val LensSpentLightColors = lightColorScheme(
     primary = Emerald, onPrimary = Color.White, primaryContainer = Color(0xFFD8F2E3),
@@ -35,20 +37,20 @@ internal val LensSpentLightColors = lightColorScheme(
 )
 
 internal val LensSpentDarkColors = darkColorScheme(
-    primary = SeaGlass, onPrimary = Color(0xFF14372F), primaryContainer = Color(0xFF2A3D35),
-    onPrimaryContainer = Color(0xFFD7EFE3), inversePrimary = Emerald,
-    secondary = Color(0xFFD4DABD), onSecondary = Color(0xFF303A28),
-    secondaryContainer = Color(0xFF394336), onSecondaryContainer = Color(0xFFE7ECD4),
-    tertiary = Color(0xFFF0BDA5), onTertiary = Color(0xFF4C291A),
-    tertiaryContainer = Color(0xFF51372B), onTertiaryContainer = Color(0xFFFDE1D0),
-    error = Color(0xFFFFB6AD), onError = Color(0xFF541819), errorContainer = Color(0xFF552C2A),
+    primary = Color(0xFFD5D8DE), onPrimary = Color(0xFF1B1D21), primaryContainer = Color(0xFF2C3037),
+    onPrimaryContainer = Color(0xFFE7E9EE), inversePrimary = Color(0xFF5B6068),
+    secondary = Color(0xFFA8AEB8), onSecondary = Color(0xFF1B1D21),
+    secondaryContainer = Color(0xFF33373E), onSecondaryContainer = Color(0xFFDCE0E6),
+    tertiary = Color(0xFFBFC6D1), onTertiary = Color(0xFF1B1D21),
+    tertiaryContainer = Color(0xFF3A3F47), onTertiaryContainer = Color(0xFFE3E7ED),
+    error = Color(0xFFFFB4AB), onError = Color(0xFF541819), errorContainer = Color(0xFF552C2A),
     onErrorContainer = Color(0xFFFFDCD6),
     background = Graphite, onBackground = NightText, surface = GraphitePanel, onSurface = NightText,
-    surfaceVariant = Color(0xFF343D37), onSurfaceVariant = Color(0xFFC1CDC3), surfaceTint = Color.Transparent,
+    surfaceVariant = Color(0xFF2A2D33), onSurfaceVariant = Color(0xFFB9BEC7), surfaceTint = Color.Transparent,
     inverseSurface = MintPage, inverseOnSurface = ReceiptInk,
-    outline = Color(0xFF92A098), outlineVariant = Color(0xFF4A564E),
-    surfaceBright = Color(0xFF353E37), surfaceDim = Graphite,
-    surfaceContainerLowest = Color(0xFF111614), surfaceContainerLow = Color(0xFF1E2420),
-    surfaceContainer = Color(0xFF252C27), surfaceContainerHigh = Color(0xFF2F3731),
-    surfaceContainerHighest = Color(0xFF39423B)
+    outline = Color(0xFF8B9099), outlineVariant = Color(0xFF41454D),
+    surfaceBright = Color(0xFF32353B), surfaceDim = Graphite,
+    surfaceContainerLowest = Color(0xFF0E0F12), surfaceContainerLow = Color(0xFF191B1F),
+    surfaceContainer = Color(0xFF1E2025), surfaceContainerHigh = Color(0xFF262930),
+    surfaceContainerHighest = Color(0xFF31343B)
 )

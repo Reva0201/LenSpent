@@ -395,6 +395,7 @@ fun LedgerHistoryScreen(
     bottomBar: @Composable () -> Unit,
     viewModel: AnalyticsViewModel = viewModel(factory = AppViewModelProvider.Factory)
 ) {
+    val pendingExpenses by viewModel.pendingExpenseIds.collectAsStateWithLifecycle()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -445,7 +446,7 @@ fun LedgerHistoryScreen(
                 if (visible.isEmpty() && state.history.isNotEmpty()) {
                     item { Text("No matching expenses", Modifier.padding(Spacing.lg)) }
                 } else {
-                    historyItems(visible, onOpenTransaction)
+                    historyItems(visible, pendingExpenses, onOpenTransaction)
                 }
             }
         }
@@ -524,6 +525,7 @@ private fun DayStat(
 /** A LazyListScope helper for the shared, date-grouped ledger. */
 private fun androidx.compose.foundation.lazy.LazyListScope.historyItems(
     history: List<Transaction>,
+    pendingExpenses: Set<Long>,
     onOpenTransaction: (Long) -> Unit
 ) {
     if (history.isEmpty()) {
@@ -567,7 +569,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.historyItems(
             }
         }
         items(transactions, key = { it.id }) { txn ->
-            HistoryExpenseRow(txn, onOpenTransaction, Modifier.animateItem())
+            HistoryExpenseRow(txn, onOpenTransaction, Modifier.animateItem(), pending = txn.id in pendingExpenses)
         }
     }
 }
@@ -576,11 +578,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.historyItems(
 private fun HistoryExpenseRow(
     transaction: Transaction,
     onOpenTransaction: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pending: Boolean = false
 ) {
     LedgerRow(
         title = transaction.merchant,
-        subtitle = "${transaction.category.name} · ${formatTransactionTime(transaction.occurredAt)}",
+        subtitle = "${transaction.category.name} · ${formatTransactionTime(transaction.occurredAt)}" +
+            if (pending) " · Pending sync" else "",
         amount = formatIDR(transaction.amount),
         leading = { CategoryBadge(transaction.category, size = 40.dp) },
         onClick = { onOpenTransaction(transaction.id) },

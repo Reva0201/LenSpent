@@ -1,5 +1,6 @@
 package org.umn.lensspent
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -12,8 +13,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import org.umn.lensspent.data.local.ThemePreference
 import org.umn.lensspent.ui.LensSpentNavHost
 import org.umn.lensspent.ui.launchRoute
@@ -29,12 +33,14 @@ import org.umn.lensspent.ui.theme.LensSpentTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        receiveAuthRedirect(intent)
         // The platform defaults, for the frames before the first composition: the stored theme has not
         // been read yet, so anything more specific here would be a guess - and a guess is the flash the
         // effect in setContent exists to prevent.
         enableEdgeToEdge()
 
-        val preferences = (application as LensSpentApplication).container.userPreferencesRepository
+        val container = (application as LensSpentApplication).container
+        val preferences = container.userPreferencesRepository
 
         setContent {
             // Null until the first read lands. The snapshot flow is collected rather than the individual
@@ -75,13 +81,29 @@ class MainActivity : ComponentActivity() {
                     val startRoute = launchRoute(snapshot)
 
                     if (snapshot != null && startRoute != null) {
+                        val initialRoute = remember { startRoute }
                         LensSpentNavHost(
-                            startDestination = startRoute,
-                            username = snapshot.username
+                            startDestination = initialRoute,
+                            username = snapshot.username,
+                            offerAccountSetup = container.expenseSync.configured
                         )
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receiveAuthRedirect(intent)
+    }
+
+    private fun receiveAuthRedirect(intent: Intent) {
+        val uri = intent.data ?: return
+        if (intent.action != Intent.ACTION_VIEW || uri.scheme != "org.umn.lensspent.mint") return
+        intent.data = null
+        lifecycleScope.launch {
+            (application as LensSpentApplication).container.expenseSync.finishAuthRedirect(uri)
         }
     }
 }

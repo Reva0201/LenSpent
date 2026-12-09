@@ -21,6 +21,7 @@ import org.umn.lensspent.data.local.UserPreferencesRepository
 import org.umn.lensspent.data.model.Transaction
 import org.umn.lensspent.data.repository.CaptureImageDeleter
 import org.umn.lensspent.data.repository.TransactionRepository
+import org.umn.lensspent.data.sync.ExpenseSync
 
 /** Every column of the export, in order. This list is the file's shape. */
 private val CsvColumns = listOf("Date", "Merchant", "Category", "Amount (IDR)", "Note")
@@ -42,6 +43,12 @@ data class SettingsUiState(
  * so a value that reaches the store is on screen the moment it lands, and there is nowhere for the two
  * to drift apart.
  */
+data class CloudSyncUiState(
+    val available: Boolean = false,
+    val enabled: Boolean = false,
+    val status: String = "Checking"
+)
+
 class SettingsViewModel(
     private val preferences: UserPreferencesRepository,
     private val ledger: TransactionRepository,
@@ -50,8 +57,23 @@ class SettingsViewModel(
     private val receiptBytes: suspend () -> Long = { 0L },
     /** Deletes every stored receipt image. */
     private val deleteReceiptImages: suspend () -> Int = { 0 },
-    private val zone: ZoneId = ZoneId.systemDefault()
+    private val zone: ZoneId = ZoneId.systemDefault(),
+    private val expenseSync: ExpenseSync? = null
 ) : ViewModel() {
+
+    val cloudSyncState: StateFlow<CloudSyncUiState> = expenseSync?.takeIf { it.configured }?.let { sync ->
+        combine(sync.enabled, sync.pendingCount, sync.hasProblem, sync.syncing) { enabled, pending, failed, syncing ->
+            CloudSyncUiState(available = true, enabled = enabled, status = when {
+                !enabled -> "Off"
+                syncing -> "Syncing"
+                failed -> "Sync failed · will retry"
+                pending == 0 -> "Up to date"
+                else -> "$pending pending"
+            })
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(SubscriptionStopTimeoutMillis), CloudSyncUiState())
+    } ?: MutableStateFlow(CloudSyncUiState())
+
+    suspend fun setCloudSyncEnabled(enabled: Boolean): Boolean = expenseSync?.setEnabled(enabled) == true
 
     private val _pendingCsvExport = MutableStateFlow<String?>(null)
 

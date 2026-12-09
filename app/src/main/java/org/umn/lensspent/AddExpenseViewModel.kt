@@ -3,8 +3,8 @@ package org.umn.lensspent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -193,24 +193,20 @@ class AddExpenseViewModel(
         val categoryId = state.selectedCategoryId ?: return
         val category = state.categories.firstOrNull { it.id == categoryId } ?: return
         val note = state.note.trim().takeIf { it.isNotEmpty() }
-        // Rows are ordered by occurredAt, so a manual entry has to carry a time of its own. Noon was
-        // the first choice for being DST-safe, but it sorted a new expense into the middle of the day:
-        // demo receipts run 09:30-19:30, so "Valorant, just added" appeared under Indomaret. A new line
-        // now takes the current time on the chosen day, which is also what the user means by "now".
-        val now = clock.instant().atZone(clock.zone)
-        val occurredAt = if (state.selectedDate == today) {
-            now.toInstant().toEpochMilli()
+        val existing = editing
+        if (transactionId != null && existing == null) return
+        val originalTime = existing?.let { Instant.ofEpochMilli(it.occurredAt) } ?: clock.instant()
+        val originalDateTime = originalTime.atZone(clock.zone)
+        val occurredAt = if (state.selectedDate == originalDateTime.toLocalDate()) {
+            originalTime.toEpochMilli()
         } else {
-            // Backdating keeps the same clock time, so two entries made on the same past day stay in
-            // the order they were typed.
             state.selectedDate
-                .atTime(now.toLocalTime())
+                .atTime(originalDateTime.toLocalTime())
                 .atZone(clock.zone)
                 .toInstant()
                 .toEpochMilli()
         }
 
-        val existing = editing
         _uiState.update { it.copy(isSaving = true) }
         viewModelScope.launch {
             try {

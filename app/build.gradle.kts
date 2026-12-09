@@ -32,6 +32,8 @@ android {
 
         // See the note on `demoLedger` above: on for the submitted build, off for a real one.
         buildConfigField("boolean", "DEMO_LEDGER", demoLedger.get())
+        buildConfigField("String", "SUPABASE_URL", "\"\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"\"")
     }
 
     buildTypes {
@@ -56,6 +58,12 @@ android {
         }
         debug {
             applicationIdSuffix = ".mint"
+            val supabaseUrl = providers.gradleProperty("supabaseUrl").orElse("").get()
+            val publishableKey = providers.gradleProperty("supabasePublishableKey").orElse("").get()
+            require(supabaseUrl.isEmpty() || Regex("https://[a-z0-9]+\\.supabase\\.co").matches(supabaseUrl))
+            require(publishableKey.isEmpty() || Regex("sb_publishable_[A-Za-z0-9_-]+").matches(publishableKey))
+            buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+            buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$publishableKey\"")
             // Explicit rather than implied: a debug build must never be minified.
             isMinifyEnabled = false
             isShrinkResources = false

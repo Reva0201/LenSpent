@@ -53,6 +53,30 @@ data class HomeUiState(
     /** What is left of the ceiling, floored at zero: overspending is a message, not a negative amount. */
     val budgetRemaining: Long get() = (monthlyBudget - monthTotal).coerceAtLeast(0L)
 
+    /** Whether this month has gone past the ceiling. */
+    val isOverBudget: Boolean get() = hasBudget && monthTotal > monthlyBudget
+
+    /**
+     * The heading over the headline figure.
+     *
+     * The headline is always what was spent, because that is the number the month is judged by. The
+     * remaining allowance still appears, as the figure beside the ceiling, so "Left to spend" moved
+     * below rather than disappearing.
+     */
+    val spentLabel: String get() = if (hasBudget) "Spent" else "Spent this month"
+
+    /**
+     * The label beside the remaining figure.
+     *
+     * Overspending floors the remainder at zero, which beside a full bar would read as "nothing left"
+     * rather than "you went past it", so the overage is named instead.
+     */
+    val remainingLabel: String get() = if (isOverBudget) "Over by" else "Left to spend"
+
+    /** The figure under [remainingLabel]: the overage when over, the remainder otherwise. */
+    val remainingAmount: Long
+        get() = if (isOverBudget) monthTotal - monthlyBudget else budgetRemaining
+
     /** This week's running total, derived from the same buckets the chart draws. */
     val weekTotal: Float get() = weekSeries.sum()
 

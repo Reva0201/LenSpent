@@ -52,6 +52,7 @@ import org.umn.lensspent.ui.components.Perforation
 import org.umn.lensspent.ui.components.ReceiptPaperShape
 import org.umn.lensspent.ui.settings.BudgetDialog
 import org.umn.lensspent.ui.settings.SettingsViewModel
+import org.umn.lensspent.ui.theme.LocalLensDarkTheme
 import org.umn.lensspent.ui.theme.Motion
 import org.umn.lensspent.ui.theme.motionTween
 import org.umn.lensspent.ui.theme.rememberAnimationsEnabled
@@ -121,18 +122,19 @@ private fun BudgetReceipt(state: HomeUiState, onEdit: () -> Unit) {
     val progress by animateFloatAsState(state.budgetUsedFraction,
         motionTween(Motion.Deliberate, rememberAnimationsEnabled(), Motion.Decelerate),
         label = "Monthly budget progress")
-    val over = state.hasBudget && state.monthTotal > state.monthlyBudget
-    val (label, amount) = when {
-        !state.hasBudget -> "Spent this month" to state.monthTotal
-        over -> "Over budget" to state.monthTotal - state.monthlyBudget
-        else -> "Left to spend" to state.budgetRemaining
-    }
-    val paperInk = Color(0xFFF2FFF8)
-    val rule = paperInk.copy(alpha = 0.38f)
+    val label = state.spentLabel
+    val dark = LocalLensDarkTheme.current
+    // The card is its own material: a dark plate in dark mode, a deep ink in light mode, so the one
+    // surface that carries the month's total never competes with the page behind it.
+    val paperInk = if (dark) Color(0xFFF4F5F8) else Color(0xFFF6F7FA)
+    val surfaceTop = if (dark) Color(0xFF2A2D34) else Color(0xFF2B2F36)
+    val surfaceBottom = if (dark) Color(0xFF1E2026) else Color(0xFF191C22)
+    val accent = if (dark) Color(0xFF9CC7E8) else Color(0xFF8FB8D6)
+    val rule = paperInk.copy(alpha = 0.34f)
     Surface(onClick = onEdit, modifier = Modifier.fillMaxWidth(), shape = ReceiptPaperShape,
-        contentColor = paperInk, color = Color(0xFF086449)) {
+        contentColor = paperInk, color = surfaceBottom) {
         Column(
-            Modifier.background(Brush.linearGradient(listOf(Color(0xFF097951), Color(0xFF06543F))))
+            Modifier.background(Brush.linearGradient(listOf(surfaceTop, surfaceBottom)))
                 .padding(start = 17.dp, end = 17.dp, top = 14.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
@@ -142,13 +144,15 @@ private fun BudgetReceipt(state: HomeUiState, onEdit: () -> Unit) {
                 Text(state.monthName, style = MaterialTheme.typography.labelMedium)
                 Icon(Icons.Default.Edit, "Edit monthly budget", Modifier.size(17.dp))
             }
-            CountUpAmount(amount, MaterialTheme.typography.displayMedium, paperInk)
+            CountUpAmount(state.monthTotal, MaterialTheme.typography.displayMedium, paperInk)
             if (state.hasBudget) {
                 LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(5.dp),
-                    color = Color(0xFFB9F6CF), trackColor = rule, gapSize = 0.dp, drawStopIndicator = {})
+                    color = accent, trackColor = rule, gapSize = 0.dp, drawStopIndicator = {})
                 Perforation(rule)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BudgetFigure("Spent", state.monthTotal, Modifier.weight(1f))
+                    // Overspending floors "left to spend" at zero, which would read as a full budget rather
+                    // than a spent one, so the figure names the overage instead of showing nothing.
+                    BudgetFigure(state.remainingLabel, state.remainingAmount, Modifier.weight(1f))
                     BudgetFigure("Monthly budget", state.monthlyBudget, Modifier.weight(1f))
                 }
             } else {

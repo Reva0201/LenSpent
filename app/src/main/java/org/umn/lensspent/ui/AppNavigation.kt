@@ -34,6 +34,7 @@ import org.umn.lensspent.HomeScreen
 import org.umn.lensspent.TransactionDetailScreen
 import org.umn.lensspent.data.local.UserPreferences
 import org.umn.lensspent.ui.onboarding.OnboardingScreen
+import org.umn.lensspent.ui.settings.AccountScreen
 import org.umn.lensspent.ui.settings.SettingsScreen
 import org.umn.lensspent.ui.theme.Motion
 
@@ -63,6 +64,7 @@ object AppRoutes {
     const val Analytics = "analytics"
     const val LedgerHistory = "ledger-history"
     const val Settings = "settings"
+    const val Account = "account"
     const val AddExpense = "add-expense"
     const val Review = "review/{$CaptureIdArg}"
     const val Transaction = "transaction/{$TransactionIdArg}"
@@ -94,15 +96,14 @@ internal fun launchRoute(stored: UserPreferences?): String? = when {
 /**
  * The navigation graph: onboarding and the dashboard at the top, everything else pushed onto it.
  *
- * The two arguments are the answers the root has already waited for, not state this composable reads
- * again - keeping "which screen comes first" a single decision made in one place. [startDestination] is
- * that decision already made: this composable is not given a flag it might have to interpret before the
- * store has answered, because interpreting it too early is exactly the bug [launchRoute] prevents.
+ * The root resolves [startDestination] after the profile loads. Onboarding can offer account
+ * setup over Home so skipping it leaves a normal dashboard back stack.
  */
 @Composable
 fun LensSpentNavHost(
     startDestination: String,
     username: String,
+    offerAccountSetup: Boolean,
     modifier: Modifier = Modifier
 ) {
     // The old saved stack could include a destination removed from this graph.
@@ -154,8 +155,10 @@ fun LensSpentNavHost(
     ) {
         composable(AppRoutes.Onboarding) {
             OnboardingScreen(
+                offerAccountSetup = offerAccountSetup,
                 // Onboarding is the bottom of the stack, so finishing it replaces that entry instead of
-                // stacking the dashboard on a page the user has no way back to.
+                // stacking the dashboard on a page the user has no way back to. The account offer now
+                // lives inside onboarding, ahead of the profile, so there is nothing left to push.
                 onFinished = {
                     navController.navigate(AppRoutes.Home) {
                         popUpTo(AppRoutes.Onboarding) { inclusive = true }
@@ -255,7 +258,14 @@ fun LensSpentNavHost(
         }
 
         composable(AppRoutes.Settings) {
-            SettingsScreen(onNavigateBack = { navController.popBackStack() })
+            SettingsScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onOpenAccount = { navController.navigate(AppRoutes.Account) }
+            )
+        }
+
+        composable(AppRoutes.Account) {
+            AccountScreen(onNavigateBack = { navController.popBackStack() })
         }
     }
 }

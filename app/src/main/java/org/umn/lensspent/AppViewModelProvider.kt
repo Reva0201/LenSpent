@@ -6,6 +6,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import org.umn.lensspent.data.repository.CaptureImageDeleter
 import org.umn.lensspent.ui.onboarding.OnboardingViewModel
+import org.umn.lensspent.ui.settings.AccountViewModel
 import org.umn.lensspent.ui.settings.SettingsViewModel
 
 /** Screens stop observing this long after they leave the screen, then resume from Room. */
@@ -40,6 +41,7 @@ object AppViewModelProvider {
             SettingsViewModel(
                 preferences = application().container.userPreferencesRepository,
                 ledger = application().container.transactionRepository,
+                expenseSync = application().container.expenseSync,
                 images = application().container.captureImageDeleter,
                 receiptBytes = {
                     ImageStorage.storedBytes(application())
@@ -50,6 +52,7 @@ object AppViewModelProvider {
             )
         }
         initializer { AddExpenseViewModel(application().container.transactionRepository) }
+        initializer { AccountViewModel(application().container.expenseSync) }
     }
 
     /**

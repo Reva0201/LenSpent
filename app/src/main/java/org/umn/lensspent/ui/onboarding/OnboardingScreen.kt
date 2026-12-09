@@ -58,6 +58,7 @@ import org.umn.lensspent.AppViewModelProvider
 import org.umn.lensspent.ui.budgetSupportingText
 import org.umn.lensspent.ui.components.LensCard
 import org.umn.lensspent.ui.components.ReceiptArtwork
+import org.umn.lensspent.ui.settings.AccountScreen
 import org.umn.lensspent.ui.theme.Motion
 import org.umn.lensspent.ui.theme.Spacing
 import org.umn.lensspent.ui.theme.motionTween
@@ -84,6 +85,7 @@ import org.umn.lensspent.ui.theme.motionTween
 @Composable
 fun OnboardingScreen(
     onFinished: () -> Unit,
+    offerAccountSetup: Boolean = true,
     viewModel: OnboardingViewModel = viewModel(factory = AppViewModelProvider.Factory)
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -108,7 +110,7 @@ fun OnboardingScreen(
             AnimatedContent(
                 targetState = uiState.step,
                 transitionSpec = {
-                    val direction = if (targetState == OnboardingStep.Profile) 1 else -1
+                    val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
                     // The welcome pages move on the same standard step as a pushed screen, so
                     // finishing onboarding does not change the feel of the app's motion.
                     (
@@ -124,13 +126,25 @@ fun OnboardingScreen(
             ) { step ->
                 when (step) {
                     OnboardingStep.Agreement -> AgreementPage(onAgree = viewModel::onAgree)
+                    OnboardingStep.Account ->
+                        if (offerAccountSetup) {
+                            AccountScreen(
+                                onNavigateBack = viewModel::onBackToAccount,
+                                onDone = viewModel::onAccountStepDone,
+                                inOnboarding = true
+                            )
+                        } else {
+                            // A build without a Supabase project has no account to offer, so the step
+                            // forwards itself rather than showing a page that can only say "unavailable".
+                            LaunchedEffect(Unit) { viewModel.onAccountStepDone() }
+                        }
                     OnboardingStep.Profile -> ProfilePage(
                         username = uiState.username,
                         onUsernameChange = viewModel::onUsernameChange,
                         budgetText = uiState.budgetText,
                         monthlyBudgetIdr = uiState.monthlyBudgetIdr,
                         onBudgetChange = viewModel::onBudgetChange,
-                        onBack = viewModel::onBackToAgreement,
+                        onBack = viewModel::onBackToAccount,
                         onStartTracking = viewModel::startTracking
                     )
                 }
@@ -253,11 +267,12 @@ private fun StepRow(number: Int, title: String, detail: String) {
 /**
  * Where the user is in the flow.
  *
- * Two steps, drawn as two dots with the current one stretched: with pages this short a numbered
- * stepper would be louder than the content, but a bare "1 of 2" is a sentence where a shape will do.
+ * Three steps now that the account offer sits between the welcome page and the profile, drawn as dots
+ * with the current one stretched: with pages this short a numbered stepper would be louder than the
+ * content, but a bare "1 of 3" is a sentence where a shape will do.
  */
 @Composable
-private fun StepDots(activeIndex: Int, count: Int = 2) {
+private fun StepDots(activeIndex: Int, count: Int = 3) {
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         repeat(count) { index ->
             Box(

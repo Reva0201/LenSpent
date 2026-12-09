@@ -3,9 +3,12 @@ package org.umn.lensspent.data.local
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import org.umn.lensspent.data.local.entity.CaptureEntity
 import org.umn.lensspent.data.local.entity.CategoryEntity
 import org.umn.lensspent.data.local.entity.TransactionEntity
+import org.umn.lensspent.data.local.entity.ExpenseSyncEntry
 
 /**
  * The app's only source of truth. Everything runs offline against this file; nothing here depends on
@@ -17,9 +20,10 @@ import org.umn.lensspent.data.local.entity.TransactionEntity
     entities = [
         CategoryEntity::class,
         TransactionEntity::class,
-        CaptureEntity::class
+        CaptureEntity::class,
+        ExpenseSyncEntry::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -33,5 +37,15 @@ abstract class LensSpentDatabase : RoomDatabase() {
 
     companion object {
         const val Name = "lensspent.db"
+
+        val Migration1To2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS expense_sync (" +
+                        "localId INTEGER NOT NULL PRIMARY KEY, remoteId TEXT NOT NULL, " +
+                        "revision INTEGER NOT NULL, pending INTEGER NOT NULL)"
+                )
+            }
+        }
     }
 }
