@@ -54,8 +54,12 @@ data class AnalyticsUiState(
     val weekStart: LocalDate = SpendingAggregator.weekStart(today),
     val weekSeries: List<Float> = List(SpendingAggregator.DaysInWeek) { 0f },
     val year: Int = today.year,
-    /** Four quarter buckets for [year], in whole Rupiah scaled to Float for the chart. */
-    val quarterSeries: List<Float> = List(SpendingAggregator.QuartersInYear) { 0f },
+    /** Which quarter is on screen: 0 = Jan-Mar, 1 = Apr-Jun, 2 = Jul-Sep, 3 = Oct-Dec. */
+    val quarter: Int = (today.monthValue - 1) / 3,
+    /** The three months of [quarter], in whole Rupiah scaled to Float for the chart. */
+    val quarterSeries: List<Float> = List(3) { 0f },
+    /** The short month names those three bars are labelled with. */
+    val quarterLabels: List<String> = SpendingAggregator.quarterMonthLabels((today.monthValue - 1) / 3),
     val history: List<Transaction> = emptyList(),
     /** The month the category breakdown describes - the same month the dashboard's hero totals. */
     val monthName: String = "",
@@ -72,8 +76,18 @@ data class AnalyticsUiState(
     val canStepForwardWeek: Boolean
         get() = weekStart.isBefore(SpendingAggregator.weekStart(today))
 
-    /** The current year is the newest one there is. */
-    val canStepForwardYear: Boolean get() = year < today.year
+    /** The current year and quarter together are the newest there is. */
+    val canStepForwardQuarter: Boolean
+        get() = year < today.year || (year == today.year && quarter < (today.monthValue - 1) / 3)
+
+    /** The first month of [quarter], for the heading. */
+    val quarterRange: String
+        get() {
+            val first = quarter * 3 + 1
+            val from = java.time.Month.of(first).getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+            val to = java.time.Month.of(first + 2).getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+            return "$from – $to"
+        }
 }
 
 /**
@@ -92,7 +106,7 @@ class AnalyticsViewModel(
 
     private val dayOffset = MutableStateFlow(0)
     private val weekOffset = MutableStateFlow(0)
-    private val yearOffset = MutableStateFlow(0)
+    private val quarterOffset = MutableStateFlow(0)
     val pendingExpenseIds = repository.observePendingExpenseIds()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SubscriptionStopTimeoutMillis), emptySet())
 
@@ -100,11 +114,15 @@ class AnalyticsViewModel(
         repository.observeTransactions(),
         dayOffset,
         weekOffset,
-        yearOffset
-    ) { transactions, dayOffsetValue, weekOffsetValue, yearOffsetValue ->
+        quarterOffset
+    ) { transactions, dayOffsetValue, weekOffsetValue, quarterOffsetValue ->
         val selectedDate = today.plusDays(dayOffsetValue.toLong())
         val weekStart = todayWeekStart.plusWeeks(weekOffsetValue.toLong())
-        val selectedYear = today.year + yearOffsetValue
+        // The quarter index counts from the current one and walks backwards in steps of three months, so
+        // Q1 of this year, then Q4 of last year, and so on, without a separate year field to keep in step.
+        val monthIndex = (today.monthValue - 1) + quarterOffsetValue * 3
+        val selectedYear = today.year + Math.floorDiv(monthIndex, 12)
+        val selectedQuarter = Math.floorMod(monthIndex, 12) / 3
 
         // The month's rows are selected by the same half-open window the dashboard's total uses, so
         // the breakdown and the hero card can never describe different money.
@@ -134,7 +152,10 @@ class AnalyticsViewModel(
             weekStart = weekStart,
             weekSeries = SpendingAggregator.dailySeries(transactions, weekStart, zone),
             year = selectedYear,
-            quarterSeries = SpendingAggregator.quarterlySeries(transactions, selectedYear, zone),
+            quarter = selectedQuarter,
+            quarterSeries = SpendingAggregator.quarterMonthSeries(
+                transactions, selectedYear, selectedQuarter, zone),
+            quarterLabels = SpendingAggregator.quarterMonthLabels(selectedQuarter),
             history = transactions,
             monthName = today.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH),
             monthTotal = monthTotal,
@@ -156,8 +177,8 @@ class AnalyticsViewModel(
         weekOffset.update { (it + delta).coerceAtMost(0) }
     }
 
-    /** Steps the year stepper; the current year is the newest one there is. */
-    fun stepYear(delta: Int) {
-        yearOffset.update { (it + delta).coerceAtMost(0) }
+    /** Steps the quarter stepper; the quarter containing today is the newest there is. */
+    fun stepQuarter(delta: Int) {
+        quarterOffset.update { (it + delta).coerceAtMost(0) }
     }
 }

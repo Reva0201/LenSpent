@@ -31,7 +31,19 @@ data class DemoExpense(
      * screen's "From a receipt photo" is backed by something in the database instead of by a flag on
      * the demo data. It also means the seeded ledger exercises both paths the app actually has.
      */
-    val fromReceipt: Boolean = false
+    val fromReceipt: Boolean = false,
+    /**
+     * A day in the past counted from the first of the current month, when the row is older than
+     * [daysAgo] can conveniently express.
+     *
+     * The two-week ledger below exists to give the dashboard and the Daily/Weekly tabs something
+     * believable. The Quarterly tab needs a different thing: whole months, across a whole year, or it
+     * graphs three bars against twelve and cannot be judged. This offset counts months back from the
+     * current one, so the history stays anchored to today whenever the app is installed.
+     */
+    val monthsAgo: Int? = null,
+    /** Which day of that month, used with [monthsAgo]. */
+    val dayOfMonth: Int = 12
 )
 
 /**
@@ -68,6 +80,88 @@ val DemoLedger: List<DemoExpense> = listOf(
 )
 
 /**
+ * A year of monthly totals, so the Quarterly tab has a shape to show.
+ *
+ * The ledger above is a realistic two weeks; this is the same student's year, rounded to a handful of
+ * rows per month rather than the hundreds a real year would hold. Amounts are chosen so the quarters
+ * differ from each other - a term-start month costs more than a quiet one - because a demo where every
+ * bar is the same height proves nothing about the chart.
+ *
+ * Every month has at least two rows, so no quarter shows an empty bar.
+ */
+val DemoHistory: List<DemoExpense> = buildList {
+    // monthsAgo 0 is the current month; 11 is eleven months back, which is the earliest quarter shown.
+    val plan = listOf(
+        // (monthsAgo, [(merchant, amount, category, day)])
+        Triple(0, listOf(
+            Triple("Indomaret Kelapa Dua", 87_500L, "Groceries"),
+            Triple("Kopi Kenangan", 28_000L, "Dining")
+        ), 3),
+        Triple(1, listOf(
+            Triple("Buku Referensi Kuliah", 245_000L, "Education"),
+            Triple("Warteg Bahari", 26_000L, "Dining"),
+            Triple("Gojek to Campus", 31_000L, "Transport")
+        ), 8),
+        Triple(2, listOf(
+            Triple("Uniqlo", 389_000L, "Shopping"),
+            Triple("Apotek K-24", 72_000L, "Health")
+        ), 14),
+        Triple(3, listOf(
+            Triple("Token Listrik PLN", 200_000L, "Bills"),
+            Triple("GrabFood", 61_000L, "Dining")
+        ), 5),
+        Triple(4, listOf(
+            Triple("Klinik Gigi", 350_000L, "Health"),
+            Triple("Laundry Kiloan", 30_000L, "Other")
+        ), 19),
+        Triple(5, listOf(
+            Triple("Bioskop XXI", 75_000L, "Entertainment"),
+            Triple("Alfamart", 43_200L, "Groceries")
+        ), 11),
+        Triple(6, listOf(
+            Triple("Steam - game sale", 129_000L, "Entertainment"),
+            Triple("Pertamina Pertalite", 100_000L, "Transport")
+        ), 22),
+        Triple(7, listOf(
+            Triple("Shopee - dorm supplies", 189_000L, "Shopping"),
+            Triple("Warteg Bahari", 24_000L, "Dining"),
+            Triple("Pulsa Telkomsel", 150_000L, "Bills")
+        ), 9),
+        Triple(8, listOf(
+            Triple("Indomaret", 52_000L, "Groceries"),
+            Triple("Gojek to Campus", 28_000L, "Transport")
+        ), 16),
+        Triple(9, listOf(
+            Triple("Buku Algoritma", 189_000L, "Education"),
+            Triple("Kopi Kenangan", 32_000L, "Dining")
+        ), 7),
+        Triple(10, listOf(
+            Triple("Uniqlo", 449_000L, "Shopping"),
+            Triple("Apotek K-24", 65_500L, "Health")
+        ), 21),
+        Triple(11, listOf(
+            Triple("Token Listrik PLN", 210_000L, "Bills"),
+            Triple("GrabFood", 58_000L, "Dining")
+        ), 13)
+    )
+
+    plan.forEach { (monthsAgo, rows, day) ->
+        rows.forEachIndexed { index, (merchant, amount, category) ->
+            add(
+                DemoExpense(
+                    merchant = merchant,
+                    amountRupiah = amount,
+                    categoryName = category,
+                    daysAgo = 0,
+                    monthsAgo = monthsAgo,
+                    dayOfMonth = day + index * 3
+                )
+            )
+        }
+    }
+}
+
+/**
  * Writes [DemoLedger] into the ledger, once, and only into an empty one.
  *
  * Returns whether anything was written, which is what makes the call idempotent from the application's
@@ -89,7 +183,10 @@ class DemoLedgerSeeder(
         val categoryIdsByName = repository.observeCategories().first().associate { it.name to it.id }
         val today = LocalDate.now(clock)
 
-        DemoLedger.forEachIndexed { index, entry ->
+        // The recent ledger and the year-long history are one seeding pass: a ledger with only the two
+        // weeks would leave the Quarterly tab as empty bars, which is exactly what the chart cannot
+        // demonstrate.
+        (DemoLedger + DemoHistory).forEachIndexed { index, entry ->
             // A taxonomy the app failed to seed is not a reason to half-write the demo ledger: the
             // category is a foreign key, so an unresolved name would throw on the first insert.
             val categoryId = categoryIdsByName[entry.categoryName] ?: return@forEachIndexed
@@ -99,13 +196,22 @@ class DemoLedgerSeeder(
             // the day is later than them and therefore sits above them in the list. A seeded row with
             // an evening time would outrank a real afternoon entry, which reads as the app having lost
             // it.
-            val seededTime = if (entry.daysAgo == 0) {
+            val seededTime = if (entry.monthsAgo == null && entry.daysAgo == 0) {
                 LocalTime.of(0, 30).plusMinutes((index % 4) * 90L)
             } else {
                 LocalTime.of(9 + (index * 3) % 11, 30)
             }
-            val occurredAt = today
-                .minusDays(entry.daysAgo.toLong())
+
+            // History rows land on their own day of a month counted back from this one; the day is
+            // clamped so a 31st in a 30-day month does not throw.
+            val date = if (entry.monthsAgo != null) {
+                val month = today.withDayOfMonth(1).minusMonths(entry.monthsAgo.toLong())
+                month.withDayOfMonth(entry.dayOfMonth.coerceAtMost(month.lengthOfMonth()))
+            } else {
+                today.minusDays(entry.daysAgo.toLong())
+            }
+
+            val occurredAt = date
                 .atTime(seededTime)
                 .atZone(clock.zone)
                 .toInstant()

@@ -180,15 +180,15 @@ fun AnalyticsScreen(
                     }
 
                     2 -> ChartPage(
-                        title = "${uiState.year} by quarter",
+                        title = "${uiState.year} · ${uiState.quarterRange}",
                         data = uiState.quarterSeries,
-                        labels = SpendingAggregator.quarterlyLabels,
+                        labels = uiState.quarterLabels,
                         contentPadding = contentPadding
                     ) {
                         StepperHeader(
-                            label = "${uiState.year}",
-                            nextEnabled = uiState.canStepForwardYear,
-                            onStep = viewModel::stepYear
+                            label = "Q${uiState.quarter + 1} ${uiState.year}",
+                            nextEnabled = uiState.canStepForwardQuarter,
+                            onStep = viewModel::stepQuarter
                         )
                     }
 

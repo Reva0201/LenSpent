@@ -29,9 +29,6 @@ object SpendingAggregator {
         Month.of(it).getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
     }
 
-    /** Q1 to Q4, aligned with [quarterlySeries]. */
-    val quarterlyLabels: List<String> = (1..QuartersInYear).map { "Q$it" }
-
     /** Start (inclusive) of the Monday-first week containing [date]. */
     fun weekStart(date: LocalDate): LocalDate =
         date.minusDays((date.dayOfWeek.value - 1).toLong())
@@ -109,25 +106,34 @@ object SpendingAggregator {
     }
 
     /**
-     * Four quarter buckets covering [year].
+     * Three month buckets for the quarter that starts at [quarter] (0 = Q1, Jan-Mar).
      *
-     * Quarters rather than months for the year view: twelve bars on a phone-width chart put every label
-     * on top of its neighbour, and the question a year view answers - "which part of the year was
-     * expensive" - is legible at four.
+     * A quarter rather than four aggregate bars, because "Jan, Feb, Mar" is what a person actually wants
+     * to compare when they ask how a quarter went; the quarter is the window, not the unit. Twelve bars
+     * on a phone put every label on its neighbour, and four bars throw away the shape inside each third
+     * of the year.
      */
-    fun quarterlySeries(
+    fun quarterMonthSeries(
         transactions: List<Transaction>,
         year: Int,
+        quarter: Int,
         zone: ZoneId = ZoneId.systemDefault()
     ): List<Float> {
-        val buckets = LongArray(QuartersInYear)
+        val firstMonth = (quarter.coerceIn(0, QuartersInYear - 1)) * 3 + 1
+        val buckets = LongArray(3)
         transactions.forEach { transaction ->
             val date = transaction.localDate(zone)
-            if (date.year == year) {
-                buckets[(date.monthValue - 1) / 3] += transaction.amount
+            if (date.year == year && date.monthValue in firstMonth until firstMonth + 3) {
+                buckets[date.monthValue - firstMonth] += transaction.amount
             }
         }
         return buckets.map { it.toFloat() }
+    }
+
+    /** The three short month names a quarter covers, aligned with [quarterMonthSeries]. */
+    fun quarterMonthLabels(quarter: Int): List<String> {
+        val first = (quarter.coerceIn(0, QuartersInYear - 1)) * 3 + 1
+        return (first until first + 3).map { Month.of(it).getDisplayName(TextStyle.SHORT, Locale.ENGLISH) }
     }
 
     /** Epoch millis of local midnight opening [date]; range queries are half-open [from, to). */
