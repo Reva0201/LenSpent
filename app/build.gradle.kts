@@ -58,6 +58,25 @@ android {
         buildConfigField("String", "OAUTH_SCHEME", "\"org.umn.lensspent\"")
     }
 
+    /**
+     * Demo signing material, resolved from the machine rather than the repository.
+     *
+     * The debug keystore is the one every Android toolchain already has, so a fresh clone can build an
+     * installable release without anyone handling a secret. It is deliberately not a publishing setup -
+     * see the note in the release build type.
+     */
+    signingConfigs {
+        create("demo") {
+            val keystore = File(System.getProperty("user.home"), ".android/debug.keystore")
+            if (keystore.exists()) {
+                storeFile = keystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     buildTypes {
         release {
             // R8 removes unreachable code and renames what is left; resource shrinking drops assets no
@@ -74,9 +93,14 @@ android {
             }
             isMinifyEnabled = true
             isShrinkResources = true
-            // No release signing material is checked in. A build without these properties produces an
-            // unsigned release artifact, which is the correct outcome for a repository.
-            signingConfig = null
+            // Demo signing, so pressing Run on this variant in Android Studio installs the same app id
+            // the demo uses instead of an unsigned artifact the device would refuse.
+            //
+            // This is NOT a publishing configuration: the debug keystore is shared by every machine that
+            // has ever run adb, and a store upload signed with it would be rejected. Replace this with a
+            // real keystore before any release. The keystore is looked up at build time and skipped when
+            // absent, so a machine without one still gets an unsigned build rather than a script error.
+            signingConfig = signingConfigs.getByName("demo")
         }
         debug {
             applicationIdSuffix = ".mint"

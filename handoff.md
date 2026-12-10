@@ -123,6 +123,27 @@ fresh install that signs in pulls them straight back. The demo therefore stays o
 **Not signed in** rather than **Synced**. Signing in with Google mid-demo is still possible if the synced
 badge is wanted, but the ledger will then show the account's rows.
 
+## Running from Android Studio
+
+Press Run and the app comes up **online**: `gradle.properties` now carries `supabaseUrl` and the
+publishable key, so the IDE's build no longer compiles with an empty backend. Those values used to be
+passed only as `ORG_GRADLE_PROJECT_*` environment variables, which the IDE never sees — every Run from
+Studio produced an offline-only ledger.
+
+`gradle.properties` also sets `demoLedger=false`, so a Run starts empty rather than seeding the sample
+ledger into whatever account is signed in.
+
+Two variants, two different installs:
+
+| Variant | Application id | What it is |
+|---|---|---|
+| `debug` | `org.umn.lensspent.mint` | What Run uses by default. Online, separate app, own data. |
+| `release` | `org.umn.lensspent` | The demo artifact's app id. R8-minified, signed with the demo config below. |
+
+The release variant now signs itself with the debug keystore via `signingConfigs.demo`, resolved from
+`~/.android/debug.keystore` at build time and skipped when absent. That makes Run-on-release installable,
+and it is **not** a publishing configuration — replace it with a real keystore before any store upload.
+
 ## Artifacts
 
 - Release RC: `app/build/outputs/apk/release/LensSpent-1.0-rc7.apk` (debug-signed, 46.5 MB), installed on
