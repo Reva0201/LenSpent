@@ -65,6 +65,21 @@ internal class SupabaseExpenseDataSource(private val project: String, private va
         JSONObject(request("/auth/v1/token?grant_type=pkce",
             JSONObject().put("auth_code", code).put("code_verifier", verifier))).toSession()
 
+    /**
+     * Asks the project to send a recovery email.
+     *
+     * The PKCE challenge travels with the request so only this device can exchange the code the link
+     * carries: a link forwarded to someone else cannot be completed without the verifier that stays on
+     * the phone that asked. Supabase answers 200 for unknown addresses too, which is what keeps the
+     * caller's reply identical either way.
+     */
+    fun requestPasswordReset(email: String, challenge: String) {
+        request(
+            "/auth/v1/recover?redirect_to=${Uri.encode(RecoveryRedirect)}",
+            JSONObject().put("email", email.trim()).withChallenge(challenge)
+        )
+    }
+
     private fun credentials(email: String, password: String): JSONObject =
         JSONObject().put("email", email).put("password", password)
 
@@ -151,4 +166,14 @@ internal class SupabaseExpenseDataSource(private val project: String, private va
  * build's scheme ended up compiled into a release that could never receive it.
  */
 internal val AuthRedirect: String get() = "${BuildConfig.OAUTH_SCHEME}://auth/callback"
+
+/**
+ * Where a password-recovery link returns to.
+ *
+ * A separate path from [AuthRedirect] on purpose. A recovery exchange produces a session that may set a
+ * new password, so it must never arrive on the same door as an ordinary sign-in: conflating them would
+ * let a recovery link drop the user straight into the app with the old password still in place, and
+ * would make "we only open the password screen after a valid recovery exchange" impossible to enforce.
+ */
+internal val RecoveryRedirect: String get() = "${BuildConfig.OAUTH_SCHEME}://auth/recovery"
 internal class AuthRequestException(val key: String) : IOException("Supabase rejected a request")

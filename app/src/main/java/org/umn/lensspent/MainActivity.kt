@@ -17,10 +17,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.umn.lensspent.data.local.ThemePreference
+import org.umn.lensspent.ui.AppRoutes
 import org.umn.lensspent.ui.LensSpentNavHost
 import org.umn.lensspent.ui.launchRoute
+import org.umn.lensspent.ui.settings.SetNewPasswordScreen
 import org.umn.lensspent.ui.theme.LensSpentTheme
 
 /**
@@ -31,6 +34,16 @@ import org.umn.lensspent.ui.theme.LensSpentTheme
  * stored values, and handed down to [LensSpentNavHost].
  */
 class MainActivity : ComponentActivity() {
+
+    /**
+     * True once a recovery link has been handed to the sync layer.
+     *
+     * The screen for a link is either the password form (a valid exchange) or the account page (the
+     * message explaining why it could not be used), so a link the app cannot honour still says so
+     * instead of dropping the user on the dashboard with no explanation.
+     */
+    private val recoveryAttempted = MutableStateFlow(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         receiveAuthRedirect(intent)
@@ -81,12 +94,30 @@ class MainActivity : ComponentActivity() {
                     val startRoute = launchRoute(snapshot)
 
                     if (snapshot != null && startRoute != null) {
-                        val initialRoute = remember { startRoute }
-                        LensSpentNavHost(
-                            startDestination = initialRoute,
-                            username = snapshot.username,
-                            offerAccountSetup = container.expenseSync.configured
-                        )
+                        // A recovery link can arrive before the ledger is even drawn, including on a cold
+                        // start from the email app. Gating the whole graph on it means the password screen
+                        // wins over whatever route this launch would otherwise have opened, and can only
+                        // appear once a link has actually been exchanged.
+                        val recoveryReady by container.expenseSync.recoveryReady
+                            .collectAsStateWithLifecycle()
+                        val attempted by recoveryAttempted.collectAsStateWithLifecycle()
+
+                        // A link that could not be exchanged still needs to say so. The explanation lives
+                        // on the account page, so a failed recovery opens there rather than the dashboard -
+                        // otherwise the user taps the link and sees only Home, with no reason why.
+                        val initialRoute = remember(startRoute, attempted) {
+                            if (attempted && !recoveryReady) AppRoutes.Account else startRoute
+                        }
+
+                        if (recoveryReady) {
+                            SetNewPasswordScreen(onDone = { })
+                        } else {
+                            LensSpentNavHost(
+                                startDestination = initialRoute,
+                                username = snapshot.username,
+                                offerAccountSetup = container.expenseSync.configured
+                            )
+                        }
                     }
                 }
             }
@@ -102,8 +133,15 @@ class MainActivity : ComponentActivity() {
         val uri = intent.data ?: return
         if (intent.action != Intent.ACTION_VIEW || uri.scheme != BuildConfig.OAUTH_SCHEME) return
         intent.data = null
+        val sync = (application as LensSpentApplication).container.expenseSync
+        if (uri.path == "/recovery") recoveryAttempted.value = true
         lifecycleScope.launch {
-            (application as LensSpentApplication).container.expenseSync.finishAuthRedirect(uri)
+            // The path decides which flow this is. A recovery link must never be treated as a sign-in:
+            // it may set a new password, and its screen is only unlocked by a successful exchange.
+            when (uri.path) {
+                "/recovery" -> sync.finishRecoveryRedirect(uri)
+                else -> sync.finishAuthRedirect(uri)
+            }
         }
     }
 }

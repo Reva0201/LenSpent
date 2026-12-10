@@ -18,6 +18,7 @@ import org.umn.lensspent.data.SpendingAggregator
 import org.umn.lensspent.data.model.Category
 import org.umn.lensspent.data.model.Transaction
 import org.umn.lensspent.data.repository.TransactionRepository
+import org.umn.lensspent.data.sync.ExpenseSync
 
 /**
  * One category's slice of the month: how much, and what fraction of the whole that is.
@@ -30,6 +31,29 @@ data class CategoryTotal(
     val amount: Long,
     val share: Float
 )
+
+/** What the History badge reports about sync, independent of how the badge draws it. */
+enum class HistorySyncStatus { UpToDate, Syncing, Failed, Off, SignInRequired, Unavailable }
+
+/**
+ * The badge state for a given set of sync facts.
+ *
+ * Pure and named so the ordering can be tested: "not signed in" has to beat "off" (sync cannot be on
+ * without an account), and "syncing" has to beat "failed" (a retry in progress is not a failure the
+ * user should read as stuck).
+ */
+internal fun historySyncStatus(
+    hasAccount: Boolean,
+    enabled: Boolean,
+    syncing: Boolean,
+    failed: Boolean
+): HistorySyncStatus = when {
+    !hasAccount -> HistorySyncStatus.SignInRequired
+    !enabled -> HistorySyncStatus.Off
+    syncing -> HistorySyncStatus.Syncing
+    failed -> HistorySyncStatus.Failed
+    else -> HistorySyncStatus.UpToDate
+}
 
 /**
  * Analytics state: the selected day, the selected Monday-first week, the current year and the history
@@ -107,6 +131,7 @@ data class AnalyticsUiState(
  */
 class AnalyticsViewModel(
     repository: TransactionRepository,
+    private val expenseSync: ExpenseSync? = null,
     clock: Clock = Clock.systemDefaultZone()
 ) : ViewModel() {
 
@@ -119,6 +144,28 @@ class AnalyticsViewModel(
     private val halfOffset = MutableStateFlow(0)
     val pendingExpenseIds = repository.observePendingExpenseIds()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SubscriptionStopTimeoutMillis), emptySet())
+
+    /**
+     * The account's own sync state, for the badge on History.
+     *
+     * Read from the same flows Settings uses rather than recomputed, so the two screens can never
+     * disagree about whether the ledger is up to date. Null when this build has no backend configured.
+     */
+    val syncStatus: StateFlow<HistorySyncStatus> = expenseSync?.takeIf { it.configured }?.let { sync ->
+        combine(sync.enabled, sync.syncing, sync.hasProblem, sync.hasAccountFlow) {
+                enabled, syncing, failed, hasAccount ->
+            historySyncStatus(
+                hasAccount = hasAccount,
+                enabled = enabled,
+                syncing = syncing,
+                failed = failed
+            )
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(SubscriptionStopTimeoutMillis),
+            HistorySyncStatus.Off
+        )
+    } ?: MutableStateFlow(HistorySyncStatus.Unavailable)
 
     val uiState: StateFlow<AnalyticsUiState> = combine(
         repository.observeTransactions(),

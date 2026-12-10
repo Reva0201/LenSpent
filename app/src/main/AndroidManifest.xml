@@ -79,6 +79,23 @@
                     android:host="auth"
                     android:path="/callback" />
             </intent-filter>
+
+            <!--
+              Password recovery returns on its own path. Kept separate from the callback above because a
+              recovery exchange may set a new password: it must never be mistaken for an ordinary sign-in,
+              and the screen that opens it is only reachable with a valid recovery session.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="${oauthScheme}"
+                    android:host="auth"
+                    android:path="/recovery" />
+            </intent-filter>
         </activity>
 
         <!--

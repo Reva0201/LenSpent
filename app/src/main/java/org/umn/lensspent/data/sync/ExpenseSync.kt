@@ -9,12 +9,14 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONException
+import org.umn.lensspent.AppLog
 import org.umn.lensspent.BuildConfig
 import org.umn.lensspent.data.local.TransactionDao
 
@@ -42,6 +44,9 @@ class ExpenseSync(
     val account = mutableAccount.asStateFlow()
     private val mutableAccountMessage = MutableStateFlow<String?>(null)
     val accountMessage = mutableAccountMessage.asStateFlow()
+
+    /** Set once a recovery link has been exchanged, so the password screen may open. */
+    private val _recoveryReady = MutableStateFlow(false)
 
     /**
      * Whether this device has an account that can hold synced expenses.
@@ -134,7 +139,10 @@ class ExpenseSync(
     }
 
     suspend fun finishAuthRedirect(uri: Uri) {
-        if (uri.scheme != "org.umn.lensspent.mint" || uri.host != "auth" || uri.path != "/callback") return
+        // The scheme must be the one this build owns. Checking the literal debug scheme here meant a
+        // release callback was accepted by MainActivity and then silently dropped by this second check,
+        // so sign-in appeared to do nothing at all.
+        if (uri.scheme != BuildConfig.OAUTH_SCHEME || uri.host != "auth" || uri.path != "/callback") return
         accountAction {
             val verifier = preferences.getString("pkce", null)
                 ?: return@accountAction "Start sign-in on this device before opening the link."
@@ -144,6 +152,128 @@ class ExpenseSync(
             acceptAccount(session)
             if (account.value.needsPassword) "Email verified. Choose a password." else "Signed in"
         }
+    }
+
+    /**
+     * Asks Supabase to email a recovery link for [email].
+     *
+     * The reply is deliberately the same whether or not an address is registered: telling a stranger
+     * "no such account" turns this box into a way to discover who uses the app. Supabase itself answers
+     * 200 for unknown addresses for the same reason, so the message is not a lie - it describes what the
+     * user should do next rather than what the server found.
+     */
+    suspend fun requestPasswordReset(email: String) = accountAction {
+        val verifier = newPkceVerifier()
+        val challenge = pkceChallenge(verifier)
+        try {
+            remote.requestPasswordReset(email, challenge)
+        } catch (error: AuthRequestException) {
+            // A rate limit is about this installation, not about whether the address exists, so it is
+            // safe - and useful - to say so.
+            if (error.key in RateLimitedKeys) {
+                return@accountAction "Too many attempts. Wait a few minutes and try again."
+            }
+            // Everything else stays indistinguishable from success.
+            AppLog.warn("password reset request was refused", error)
+        }
+        // Written only on a usable reply, so a failed attempt cannot clobber the verifier for the link
+        // that did go out.
+        if (!preferences.edit().putString("recovery_pkce", verifier).commit()) {
+            throw IOException("Unable to save recovery state")
+        }
+        "If an account exists for that address, a reset link is on its way. Open it on this phone."
+    }
+
+    /**
+     * Completes the recovery exchange and parks the session until the user chooses a password.
+     *
+     * Only a successful exchange opens the Set new password screen: a link that is expired, already
+     * used, or opened on a device that never asked for it has no valid session behind it, and offering a
+     * password form that cannot work would be worse than saying what went wrong.
+     */
+    suspend fun finishRecoveryRedirect(uri: Uri) {
+        if (uri.scheme != BuildConfig.OAUTH_SCHEME || uri.host != "auth" || uri.path != "/recovery") return
+        accountAction {
+            val verifier = preferences.getString("recovery_pkce", null)
+                ?: return@accountAction "This reset link was opened on a different device. Request a new one from this phone."
+            val code = uri.getQueryParameter("code")?.takeIf { it.isNotBlank() }
+                ?: return@accountAction "That reset link is invalid or has expired. Request a new one."
+            val session = try {
+                remote.exchange(code, verifier)
+            } catch (error: AuthRequestException) {
+                // Nothing is left to try with this link: the state is one-time and short-lived.
+                if (error.key in ExpiredLinkKeys) {
+                    return@accountAction "That reset link has expired or was already used. Request a new one."
+                }
+                throw error
+            }
+            if (!ownerMatches(preferences.getString("user_id", null), session.user.id)) {
+                throw CloudOwnerMismatch()
+            }
+            if (!preferences.edit()
+                    .putString("recovery_access", session.accessToken)
+                    .putString("recovery_refresh", session.refreshToken)
+                    .putString("recovery_email", session.user.email)
+                    .commit()
+            ) {
+                throw IOException("Unable to save recovery session")
+            }
+            _recoveryReady.value = true
+            "Choose a new password"
+        }
+    }
+
+    /** True once a recovery link has been exchanged and a new password is waiting to be set. */
+    val recoveryReady: StateFlow<Boolean> = _recoveryReady.asStateFlow()
+
+    /** The address being recovered, for the Set new password screen to name. Never logged. */
+    val recoveryEmail: String? get() = preferences.getString("recovery_email", null)
+
+    /**
+     * Sets the new password on the recovery session and adopts it.
+     *
+     * The session from the recovery exchange is already this user's, so adopting it is what makes the
+     * new password immediately usable without asking for the old one - which is the entire point of a
+     * reset. Pending writes are untouched: this changes credentials, not the ledger.
+     */
+    suspend fun completePasswordReset(password: String) = accountAction {
+        val access = preferences.getString("recovery_access", null)
+            ?: throw IOException("Recovery session missing")
+        val refresh = preferences.getString("recovery_refresh", null)
+            ?: throw IOException("Recovery session missing")
+        remote.setPassword(password, SupabaseExpenseDataSource.Session(
+            accessToken = access,
+            refreshToken = refresh,
+            user = CloudUser(
+                id = preferences.getString("user_id", null) ?: return@accountAction "Recovery session missing",
+                email = preferences.getString("recovery_email", null),
+                anonymous = false
+            )
+        ))
+        if (!preferences.edit()
+                .remove("recovery_access")
+                .remove("recovery_refresh")
+                .remove("recovery_email")
+                .remove("recovery_pkce")
+                .commit()
+        ) {
+            throw IOException("Unable to clear recovery state")
+        }
+        _recoveryReady.value = false
+        // Adopt the recovery session so the user is signed in on this device with the new password.
+        acceptAccount(remote.authenticate(refresh))
+        "Password updated. You’re signed in."
+    }
+
+    /** Backs out of the reset without changing anything. */
+    fun cancelPasswordReset() {
+        _recoveryReady.value = false
+        preferences.edit()
+            .remove("recovery_access")
+            .remove("recovery_refresh")
+            .remove("recovery_email")
+            .remove("recovery_pkce")
+            .apply()
     }
 
     private suspend fun accountAction(action: () -> String) = withContext(Dispatchers.IO) {
@@ -334,6 +464,17 @@ class ExpenseSync(
     private companion object {
         const val UploadJob = 7340
         const val RecoveryJob = 7341
+
+        /** Failures that say something about this device's attempts, not about the address. */
+        val RateLimitedKeys = setOf("over_email_send_rate_limit", "over_request_rate_limit")
+
+        /** Failures that mean this particular link can never work, so a new one is needed. */
+        val ExpiredLinkKeys = setOf(
+            "flow_state_not_found",
+            "flow_state_expired",
+            "otp_expired",
+            "invalid_grant"
+        )
     }
 }
 

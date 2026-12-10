@@ -79,6 +79,12 @@ class ReleaseConfigurationTest {
             "the sync service must be declared once, in main",
             manifest.contains("ExpenseSyncJob")
         )
+        // Recovery returns on its own path, so it needs its own filter; sharing the sign-in filter
+        // would let a reset link be treated as an ordinary sign-in.
+        assertTrue(
+            "password recovery must have its own callback path",
+            manifest.contains("android:path=\"/recovery\"")
+        )
     }
 
     /**

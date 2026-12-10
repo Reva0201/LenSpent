@@ -1,7 +1,10 @@
 package org.umn.lensspent
 
-import org.umn.lensspent.ui.components.pageBarColors
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -63,10 +66,12 @@ import org.umn.lensspent.ui.components.LedgerRule
 import org.umn.lensspent.ui.components.LoadingPanel
 import org.umn.lensspent.ui.components.SegmentedTabs
 import org.umn.lensspent.ui.components.entryFieldColors
+import org.umn.lensspent.ui.components.pageBarColors
 import org.umn.lensspent.ui.theme.Motion
 import org.umn.lensspent.ui.theme.Spacing
 import org.umn.lensspent.ui.theme.motionTween
 import org.umn.lensspent.ui.theme.rememberAnimationsEnabled
+import org.umn.lensspent.ui.theme.syncOkColor
 
 private val AnalyticsTabs = listOf("Daily", "Weekly", "Half-year", "Categories")
 
@@ -394,6 +399,54 @@ private fun DailyPage(
     }
 }
 
+/**
+ * The ledger's sync state, in the History app bar.
+ *
+ * A word plus a dot rather than an icon alone: "Syncing" and "Up to date" are the two states a user
+ * actually needs to tell apart, and a spinner with no text is ambiguous about whether it is working or
+ * stuck. The count of waiting rows appears only when there is something waiting, so a synced ledger
+ * says nothing extra.
+ */
+@Composable
+private fun SyncBadge(status: HistorySyncStatus, pendingCount: Int) {
+    if (status == HistorySyncStatus.Unavailable) return
+
+    val scheme = MaterialTheme.colorScheme
+    val ok = syncOkColor()
+    val (label, tint) = when (status) {
+        // Green in both schemes: a synced ledger is the one state that must never look neutral, because
+        // "grey dot" is how the badge says "off" or "unknown" everywhere else.
+        HistorySyncStatus.UpToDate -> "Synced" to ok
+        HistorySyncStatus.Syncing -> "Syncing" to ok
+        HistorySyncStatus.Failed -> "Retrying" to scheme.error
+        HistorySyncStatus.Off -> "Sync off" to scheme.onSurfaceVariant
+        HistorySyncStatus.SignInRequired -> "Not signed in" to scheme.onSurfaceVariant
+        HistorySyncStatus.Unavailable -> return
+    }
+    val detail = if (pendingCount > 0) "$label · $pendingCount" else label
+
+    Row(
+        modifier = Modifier
+            .padding(end = Spacing.md)
+            .clip(MaterialTheme.shapes.large)
+            .background(scheme.surfaceContainerHigh)
+            .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (status == HistorySyncStatus.Syncing) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(12.dp),
+                strokeWidth = 1.5.dp,
+                color = tint
+            )
+        } else {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(tint))
+        }
+        Text(detail, style = MaterialTheme.typography.labelSmall, color = tint)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LedgerHistoryScreen(
@@ -402,6 +455,7 @@ fun LedgerHistoryScreen(
     viewModel: AnalyticsViewModel = viewModel(factory = AppViewModelProvider.Factory)
 ) {
     val pendingExpenses by viewModel.pendingExpenseIds.collectAsStateWithLifecycle()
+    val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -417,6 +471,7 @@ fun LedgerHistoryScreen(
     Scaffold(bottomBar = bottomBar, topBar = {
         TopAppBar(
             title = { Text("History", style = MaterialTheme.typography.headlineMedium) },
+            actions = { SyncBadge(syncStatus, pendingExpenses.size) },
             colors = pageBarColors()
         )
     }) { padding ->

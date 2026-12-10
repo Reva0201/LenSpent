@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,19 +26,23 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -46,6 +51,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,9 +71,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.util.Locale
+import kotlinx.coroutines.launch
 import org.umn.lensspent.AppViewModelProvider
 import org.umn.lensspent.BuildConfig
-import kotlinx.coroutines.launch
 import org.umn.lensspent.data.local.NoBudgetIdr
 import org.umn.lensspent.data.local.ThemePreference
 import org.umn.lensspent.data.model.MerchantCorrection
@@ -114,79 +120,53 @@ fun SettingsScreen(
         }
     }
 
+    // Everything here is a sheet rather than a centred dialog. A sheet rises from the bottom edge,
+    // where the thumb already is, keeps the page's own colour behind it instead of a dim scrim, and
+    // has room for the amount fields and lists these screens actually carry. The two confirmations
+    // further down stay dialogs: a yes/no interrupt should be small and in the middle.
     when (editor) {
         SettingsEditor.Budget -> BudgetDialog(state.monthlyBudgetIdr, closeEditor) { amount ->
             viewModel.onBudgetConfirmed(amount)
             closeEditor()
         }
-        SettingsEditor.Appearance -> ThemeDialog(state.themePreference, closeEditor) { theme ->
-            viewModel.onThemeSelected(theme)
-            closeEditor()
-        }
-        SettingsEditor.Privacy -> AlertDialog(
-            onDismissRequest = closeEditor,
-            title = { Text("Data & privacy") },
-            text = {
-                Text("Receipt photos and recognition stay on this device. " +
-                    if (syncEnabled) "Test sync sends new expense details to Supabase."
-                    else "New expenses are stored on this device.")
-            },
-            confirmButton = { TextButton(onClick = closeEditor) { Text("Done") } },
-            dismissButton = {
-                TextButton(onClick = {
-                    closeEditor()
-                    viewModel.onReceiptRemovalRequested()
-                }) { Text("Delete receipt photos") }
-            }
+        SettingsEditor.Appearance -> ThemeSheet(
+            selected = state.themePreference,
+            onSelect = viewModel::onThemeSelected,
+            onDismiss = closeEditor
         )
-        SettingsEditor.CloudSync -> AlertDialog(
-            onDismissRequest = closeEditor,
-            title = { Text(if (cloudSync.needsAccount) "Sign in to sync" else "Cloud sync") },
-            text = {
-                Text(when {
-                    cloudSync.needsAccount ->
-                        "Cloud sync keeps a copy of your expenses in your own account, so you can restore " +
-                            "them on another phone if this one is lost.\n\n" +
-                            "Sign in first and sync switches on by itself. Your expenses and receipt photos " +
-                            "stay on this device either way."
-                    syncEnabled ->
-                        "Pausing stops uploads. Expenses already uploaded stay in your account."
-                    else ->
-                        "Sync new expense details to your own account, so they can be restored on another " +
-                            "phone. Existing expenses and receipt photos stay on this device."
-                })
+        SettingsEditor.Privacy -> PrivacySheet(
+            storedBytes = state.storedReceiptBytes,
+            syncEnabled = syncEnabled,
+            onDeletePhotos = {
+                closeEditor()
+                viewModel.onReceiptRemovalRequested()
             },
-            confirmButton = {
-                if (cloudSync.needsAccount) {
-                    TextButton(onClick = {
-                        closeEditor()
-                        onOpenAccount()
-                    }) { Text("Set up an account") }
-                } else {
-                    TextButton(enabled = !savingSync, onClick = {
-                        savingSync = true
-                        scope.launch {
-                            val saved = viewModel.setCloudSyncEnabled(!syncEnabled)
-                            savingSync = false
-                            closeEditor()
-                            if (!saved) snackbar.showSnackbar("Couldn’t update cloud sync.")
-                        }
-                    }) { Text(if (syncEnabled) "Pause sync" else "Turn on sync") }
+            onDismiss = closeEditor
+        )
+        SettingsEditor.CloudSync -> CloudSyncSheet(
+            state = cloudSync,
+            saving = savingSync,
+            onOpenAccount = {
+                closeEditor()
+                onOpenAccount()
+            },
+            onToggle = {
+                savingSync = true
+                scope.launch {
+                    val saved = viewModel.setCloudSyncEnabled(!syncEnabled)
+                    savingSync = false
+                    closeEditor()
+                    if (!saved) snackbar.showSnackbar("Couldn’t update cloud sync.")
                 }
             },
-            dismissButton = { TextButton(onClick = closeEditor) { Text(if (cloudSync.needsAccount) "Not now" else "Cancel") } }
+            onDismiss = closeEditor
         )
-        SettingsEditor.Corrections -> CorrectionsDialog(
+        SettingsEditor.Corrections -> CorrectionsSheet(
             corrections = corrections,
             onForget = viewModel::forgetMerchantCorrection,
             onDismiss = closeEditor
         )
-        SettingsEditor.About -> AlertDialog(
-            onDismissRequest = closeEditor,
-            title = { Text("About LensSpent") },
-            text = { Text("Version ${BuildConfig.VERSION_NAME}. Scan receipts and track your spending offline.") },
-            confirmButton = { TextButton(onClick = closeEditor) { Text("Done") } }
-        )
+        SettingsEditor.About -> AboutSheet(onDismiss = closeEditor)
         null -> Unit
     }
 
@@ -331,95 +311,228 @@ private fun SettingsRow(icon: ImageVector, title: String, value: String, profile
     }
 }
 
+/**
+ * The shell every settings sheet shares.
+ *
+ * The title sits at the top of the sheet's own content rather than in a bar, because the drag handle
+ * above it already says "this is a layer". Bottom padding is generous: the last button has to clear
+ * the gesture bar comfortably or a sheet feels like it is about to be swiped away.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CorrectionsDialog(
+private fun SettingsSheet(
+    title: String,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 0.dp
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(title, style = MaterialTheme.typography.headlineSmall)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun CorrectionsSheet(
     corrections: List<MerchantCorrection>,
     onForget: suspend (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Scan corrections") },
-        text = {
-            if (corrections.isEmpty()) {
-                Text(
-                    "Nothing remembered yet. On a receipt you scan, tick \"Remember for future scans\" " +
-                        "and the app will suggest your merchant name and category next time."
-                )
+    SettingsSheet(title = "Scan corrections", onDismiss = onDismiss) {
+        if (corrections.isEmpty()) {
+            Text(
+                "Nothing remembered yet. On a receipt you scan, tick “Remember for future scans” " +
+                    "and the app will suggest your merchant name and category next time.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Text(
+                "Applied as suggestions when the same shop is scanned again. Never an amount " +
+                    "or a date.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Column(
+                Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                corrections.forEach { correction ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                // The normalized key is what the app matches on, so it is the
+                                // honest name for the entry when only a category was corrected.
+                                text = correction.correctedMerchant ?: correction.merchantKey,
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = if (correction.correctedMerchant != null) {
+                                    "from “${correction.merchantKey}”"
+                                } else {
+                                    "category only"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TextButton(onClick = {
+                            scope.launch { onForget(correction.merchantKey) }
+                        }) { Text("Forget") }
+                    }
+                }
+            }
+        }
+        TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Done") }
+    }
+}
+
+@Composable
+private fun PrivacySheet(
+    storedBytes: Long,
+    syncEnabled: Boolean,
+    onDeletePhotos: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    SettingsSheet(title = "Data & privacy", onDismiss = onDismiss) {
+        Text(
+            "Receipt photos and recognition stay on this device. " + if (syncEnabled) {
+                "Sync sends new expense details — shop, amount, category, date — to your account. " +
+                    "Photos are never uploaded."
             } else {
-                Column(
-                    Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                "New expenses are stored on this device."
+            },
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Text(
+            if (storedBytes > 0) "${formatBytes(storedBytes)} of receipt photos are stored here."
+            else "No receipt photos are stored here.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        OutlinedButton(onClick = onDeletePhotos, modifier = Modifier.fillMaxWidth()) {
+            Text("Delete receipt photos")
+        }
+        TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Done") }
+    }
+}
+
+@Composable
+private fun CloudSyncSheet(
+    state: CloudSyncUiState,
+    saving: Boolean,
+    onOpenAccount: () -> Unit,
+    onToggle: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    SettingsSheet(
+        title = if (state.needsAccount) "Sign in to sync" else "Cloud sync",
+        onDismiss = onDismiss
+    ) {
+        Text(
+            when {
+                state.needsAccount ->
+                    "Cloud sync keeps a copy of your expenses in your own account, so you can restore " +
+                        "them on another phone if this one is lost.\n\n" +
+                        "Sign in first and sync switches on by itself. Your expenses and receipt photos " +
+                        "stay on this device either way."
+                state.enabled ->
+                    "Pausing stops uploads. Expenses already uploaded stay in your account."
+                else ->
+                    "Sync new expense details to your own account, so they can be restored on another " +
+                        "phone. Existing expenses and receipt photos stay on this device."
+            },
+            style = MaterialTheme.typography.bodyMedium
+        )
+        if (state.needsAccount) {
+            Button(onClick = onOpenAccount, modifier = Modifier.fillMaxWidth()) {
+                Text("Set up an account")
+            }
+        } else {
+            Button(
+                enabled = !saving,
+                onClick = onToggle,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (state.enabled) "Pause sync" else "Turn on sync") }
+        }
+        TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
+            Text(if (state.needsAccount) "Not now" else "Cancel")
+        }
+    }
+}
+
+@Composable
+private fun AboutSheet(onDismiss: () -> Unit) {
+    SettingsSheet(title = "About LensSpent", onDismiss = onDismiss) {
+        Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Scan receipts and track your spending offline. Recognition runs on the phone, so it " +
+                "works without a connection, and receipt photos never leave this device.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Done") }
+    }
+}
+
+@Composable
+private fun ThemeSheet(
+    selected: ThemePreference,
+    onSelect: (ThemePreference) -> Unit,
+    onDismiss: () -> Unit
+) {
+    SettingsSheet(title = "Appearance", onDismiss = onDismiss) {
+        Column(Modifier.selectableGroup()) {
+            ThemePreference.entries.forEach { preference ->
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(
+                        selected = preference == selected, role = Role.RadioButton,
+                        onClick = { onSelect(preference) }
+                    ).padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        "Applied as suggestions when the same shop is scanned again. Never an amount " +
-                            "or a date.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    corrections.forEach { correction ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    // The normalized key is what the app matches on, so it is the
-                                    // honest name for the entry when only a category was corrected.
-                                    text = correction.correctedMerchant ?: correction.merchantKey,
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                                Text(
-                                    text = if (correction.correctedMerchant != null) {
-                                        "from “${correction.merchantKey}”"
-                                    } else {
-                                        "category only"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            TextButton(onClick = {
-                                scope.launch { onForget(correction.merchantKey) }
-                            }) { Text("Forget") }
+                    RadioButton(selected = selected == preference, onClick = null)
+                    Column {
+                        Text(preference.label(), style = MaterialTheme.typography.titleSmall)
+                        preference.note()?.let {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
-    )
+        }
+        TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Done") }
+    }
 }
 
-@Composable
-private fun ThemeDialog(
-    selected: ThemePreference,
-    onDismiss: () -> Unit,
-    onSelect: (ThemePreference) -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Theme") },
-        text = {
-            Column(Modifier.selectableGroup()) {
-                ThemePreference.entries.forEach { preference ->
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
-                            selected = preference == selected, role = Role.RadioButton,
-                            onClick = { onSelect(preference) }
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(selected = selected == preference, onClick = null)
-                        Text(preference.label())
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
-    )
+/**
+ * The one line under each choice where the label alone would leave a question.
+ *
+ * "Follow phone setting" is only obvious if the phone's own switch is not.
+ */
+private fun ThemePreference.note(): String? = when (this) {
+    ThemePreference.SYSTEM -> "Matches the phone, including its automatic night switch."
+    ThemePreference.LIGHT -> null
+    ThemePreference.DARK -> null
 }
 
 private fun ThemePreference.label(): String = when (this) {
@@ -439,39 +552,33 @@ internal fun BudgetDialog(
     }
     val parsed = parseBudgetInput(text)
 
-    AlertDialog(
-        // Back, or a tap outside: nothing has been written yet, so there is nothing to undo.
-        onDismissRequest = onDismiss,
-        title = { Text("Monthly budget") },
-        text = {
-            OutlinedTextField(
-                colors = entryFieldColors(),
-                value = text,
-                onValueChange = { text = it },
-                label = { Text("Amount") },
-                singleLine = true,
-                prefix = { Text("Rp") },
-                isError = parsed == null,
-                supportingText = { Text(budgetSupportingText(text, parsed)) },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Number,
-                    imeAction = ImeAction.Done
-                ),
-                // "Done" saves, as the button does: unreadable text leaves the dialog open, which is
-                // the same thing the disabled button says.
-                keyboardActions = KeyboardActions(onDone = { parsed?.let(onConfirm) }),
-                modifier = Modifier.fillMaxWidth()
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { parsed?.let(onConfirm) }, enabled = parsed != null) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
-    )
+    // Shared with the dashboard's budget card: the same number, asked the same way, wherever it is set.
+    SettingsSheet(title = "Monthly budget", onDismiss = onDismiss) {
+        OutlinedTextField(
+            colors = entryFieldColors(),
+            value = text,
+            onValueChange = { text = it },
+            label = { Text("Amount") },
+            singleLine = true,
+            prefix = { Text("Rp") },
+            isError = parsed == null,
+            supportingText = { Text(budgetSupportingText(text, parsed)) },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done
+            ),
+            // "Done" saves, as the button does: unreadable text leaves the sheet open, which is
+            // the same thing the disabled button says.
+            keyboardActions = KeyboardActions(onDone = { parsed?.let(onConfirm) }),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Button(
+            onClick = { parsed?.let(onConfirm) },
+            enabled = parsed != null,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Save budget") }
+        TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Cancel") }
+    }
 }
 
 /** Look and language: the two things about the app that are not about the spending. */
@@ -488,17 +595,13 @@ internal fun CsvExportConfirmationDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(CsvExportDialogTitle) },
-        text = { Text(CsvExportDialogBody) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) { Text("Choose where to send") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+    SettingsSheet(title = CsvExportDialogTitle, onDismiss = onDismiss) {
+        Text(CsvExportDialogBody, style = MaterialTheme.typography.bodyMedium)
+        Button(onClick = onConfirm, modifier = Modifier.fillMaxWidth()) {
+            Text("Choose where to send")
         }
-    )
+        TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Cancel") }
+    }
 }
 
 internal const val CsvExportDialogTitle = "Share your complete ledger?"
@@ -514,22 +617,24 @@ internal fun ReceiptRemovalConfirmationDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Delete stored receipt images?") },
-        text = {
-            Text(
-                "This removes the receipt photos and their OCR text from this device. Your " +
-                    "expense history, amounts, categories and notes stay in the ledger."
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm) { Text("Delete images") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
-    )
+    SettingsSheet(title = "Delete stored receipt images?", onDismiss = onDismiss) {
+        Text(
+            "This removes the receipt photos and their OCR text from this device. Your " +
+                "expense history, amounts, categories and notes stay in the ledger.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        // Destructive actions are red, even here: the word "delete" is easier to skim past than a
+        // colour that means "this one cannot be undone".
+        Button(
+            onClick = onConfirm,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.error,
+                contentColor = MaterialTheme.colorScheme.onError
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Delete images") }
+        TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Cancel") }
+    }
 }
 
 /**

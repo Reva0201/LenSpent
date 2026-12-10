@@ -27,6 +27,17 @@ private val Emerald = Color(0xFF08724C)
 private val SeaGlass = Color(0xFFA9E6C3)
 private val NightText = Color(0xFFEDEEF1)
 
+/**
+ * The "nothing is wrong" green, for the sync badge and any other confirmatory state.
+ *
+ * `primary` cannot serve this: it is emerald in the light scheme but near-white in the dark one, so a
+ * dot painted with it goes grey exactly when the phone is dark — which reads as "unknown", not "fine".
+ * The light value is the scheme's own emerald so nothing moves for existing screens; the dark value is
+ * a mint light enough to survive a near-black surface without glowing.
+ */
+internal val SyncOkLight = Emerald
+internal val SyncOkDark = Color(0xFF5ED6A2)
+
 internal val LensSpentLightColors = lightColorScheme(
     primary = Emerald, onPrimary = Color.White, primaryContainer = Color(0xFFD8F2E3),
     onPrimaryContainer = Color(0xFF143B2A), inversePrimary = SeaGlass,

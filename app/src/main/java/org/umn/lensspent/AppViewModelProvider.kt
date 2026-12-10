@@ -25,7 +25,12 @@ object AppViewModelProvider {
                 preferences = application().container.userPreferencesRepository
             )
         }
-        initializer { AnalyticsViewModel(application().container.transactionRepository) }
+        initializer {
+            AnalyticsViewModel(
+                repository = application().container.transactionRepository,
+                expenseSync = application().container.expenseSync
+            )
+        }
         initializer { CameraViewModel(application().container.transactionRepository) }
         initializer {
             ExpenseReviewViewModel(

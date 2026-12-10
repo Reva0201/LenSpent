@@ -77,9 +77,18 @@ class AccountViewModel(
     suspend fun finishPassword(password: String) = sync.finishEmailAccount(password)
     suspend fun signOut() = sync.signOut()
     fun clearMessage() = sync.clearAccountMessage()
+
+    /** Asks for a recovery email. The reply is the same whether or not the address is registered. */
+    suspend fun requestPasswordReset(email: String) = sync.requestPasswordReset(email)
+
+    /** True once a recovery link has been exchanged; the new-password screen is gated on this. */
+    val recoveryReady = sync.recoveryReady
+    val recoveryEmail: String? get() = sync.recoveryEmail
+    suspend fun completePasswordReset(password: String) = sync.completePasswordReset(password)
+    fun cancelPasswordReset() = sync.cancelPasswordReset()
 }
 
-private enum class AccountForm { Choices, SignUp, SignIn }
+private enum class AccountForm { Choices, SignUp, SignIn, ResetRequest }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -247,6 +256,36 @@ fun AccountScreen(
                         }
                     }
                 }
+                form == AccountForm.ResetRequest -> {
+                    Text("Reset your password", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        "Enter the email for your account and we'll send a link to set a new password. " +
+                            "Open the link on this phone.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        label = { Text("Email") },
+                        enabled = !busy,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    val addressReady = Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
+                    Button(
+                        enabled = !busy && addressReady,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            val address = email.trim()
+                            submit { viewModel.requestPasswordReset(address) }
+                        }
+                    ) { Text("Send reset link") }
+                    TextButton(enabled = !busy, onClick = { form = AccountForm.SignIn }) {
+                        Text("Back to sign in")
+                    }
+                }
                 else -> {
                     val signingUp = form == AccountForm.SignUp
                     val linkGuest = signingUp && account.guest
@@ -289,6 +328,14 @@ fun AccountScreen(
                         form = AccountForm.Choices
                         password = ""
                     }) { Text("Back to sign-in options") }
+                    // Offered on the sign-in form, where someone who has forgotten a password actually
+                    // arrives. Not shown while signing up: there is no password to recover yet.
+                    if (!signingUp && !linkGuest) {
+                        TextButton(enabled = !busy, onClick = {
+                            form = AccountForm.ResetRequest
+                            password = ""
+                        }) { Text("Forgot password?") }
+                    }
                 }
             }
             if (viewModel.available && (verifiedEmail == null || account.guest || account.needsPassword)) {
